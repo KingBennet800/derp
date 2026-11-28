@@ -39,11 +39,14 @@ final class SmokeTests: XCTestCase {
 
     private func menu(_ title: String) {
         app.buttons["menu"].tap()
-        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        let match = NSPredicate(format: "label BEGINSWITH %@", title)
+        let item = app.buttons.matching(match).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "No \(title) in the menu")
+        // On an iPhone the menu is taller than the screen: scroll it, not the page.
+        let list = app.collectionViews.containing(match).firstMatch
         var tries = 0
-        while !item.isHittable && tries < 5 {
-            app.collectionViews.firstMatch.swipeUp()
+        while !item.isHittable && tries < 6 {
+            (list.exists ? list : app.collectionViews.firstMatch).swipeUp(velocity: .slow)
             tries += 1
         }
         item.tap()

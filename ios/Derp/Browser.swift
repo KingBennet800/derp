@@ -32,8 +32,8 @@ final class Tab {
     var sleeping: Any?
     var asleep: Bool { webView == nil && pending == nil && sleeping != nil }
 
-    /// A derp:// page Derp itself is opening (web pages can't open them).
-    var opening: URL?
+    /// derp:// pages Derp itself is opening (web pages can't open them).
+    var opening = Set<String>()
 
     var observers: [NSKeyValueObservation] = []
 
@@ -87,18 +87,20 @@ final class Browser: NSObject {
         restore()
         if let url {
             newTab(url.absoluteString)
+        } else if !app.dork.made {
+            openWelcome()
         } else if tabs.isEmpty {
             newTab(nil)
         }
-        if !app.dork.made { openWelcome() }
         select(current ?? tabs.last!)
     }
 
+    /// Until you've made your dork, Derp opens with the editor (in place of a new tab page).
     private func openWelcome() {
         let welcome = Pages.base + "dork.html?welcome=1"
-        if let tab = current ?? tabs.last, tab.pending == "derp:newtab.html" || tab.url == Pages.base + "newtab.html" || (tab.url.isEmpty && tab.pending == nil) {
-            tab.pending = nil
-            load(tab, welcome)
+        if let tab = current ?? tabs.last, tab.pending == "derp:newtab.html" || tab.url == Pages.base + "newtab.html" {
+            current = tab
+            tab.pending = welcome
         } else {
             newTab(welcome)
         }
@@ -158,7 +160,7 @@ final class Browser: NSObject {
     func load(_ tab: Tab, _ url: String) {
         tab.url = url
         guard let target = URL(string: url) else { return }
-        if target.scheme == Pages.scheme { tab.opening = target }
+        if target.scheme == Pages.scheme { tab.opening.insert(target.absoluteString) }
         let webView = tab.webView ?? attach(tab)
         webView.load(URLRequest(url: target))
         ui?.tabChanged(tab)
@@ -447,10 +449,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             // (sourceFrame can be missing, whatever its type says.)
             let source = action.value(forKey: "sourceFrame") as? WKFrameInfo
             let fromPage = source?.securityOrigin.protocol == Pages.scheme
-            let fromDerp = tab.opening.map { $0.path == url.path } ?? false
+            let fromDerp = tab.opening.remove(url.absoluteString) != nil
             // Back, forward and reload return to a page you were already on.
             let history = action.navigationType == .backForward || action.navigationType == .reload
-            tab.opening = nil
             return decisionHandler(fromPage || fromDerp || history || !main ? .allow : .cancel, preferences)
         }
         let scheme = url.scheme?.lowercased() ?? ""

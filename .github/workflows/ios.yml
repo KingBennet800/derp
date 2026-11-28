@@ -166,6 +166,8 @@ jobs:
           for test in json.loads((src / "manifest.json").read_text()):
               for item in test.get("attachments", []):
                   name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
+                  # Artifacts can't have quotes, colons and the like in their names.
+                  name = "".join(c if c.isalnum() or c in "._- " else "_" for c in name)
                   shutil.copyfile(src / item["exportedFileName"], out / name)
           EOF
           done

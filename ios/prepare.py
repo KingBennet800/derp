@@ -113,11 +113,15 @@ def catalog(out, derp):
     (out / "Contents.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     icon = out / "AppIcon.appiconset"
     icon.mkdir()
-    shutil.copyfile(IOS / "AppIcon-1024.png", icon / "icon-1024.png")
-    (icon / "Contents.json").write_text(json.dumps({
-        "images": [{"filename": "icon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
-        **info,
-    }, indent=2), encoding="utf-8")
+    # Light, and iOS 18's dark and tinted Home Screen icons (ios/icon.py draws them).
+    images = []
+    for name, appearance in (("AppIcon-1024.png", None), ("AppIcon-dark-1024.png", "dark"), ("AppIcon-tinted-1024.png", "tinted")):
+        shutil.copyfile(IOS / name, icon / name)
+        image = {"filename": name, "idiom": "universal", "platform": "ios", "size": "1024x1024"}
+        if appearance:
+            image["appearances"] = [{"appearance": "luminosity", "value": appearance}]
+        images.append(image)
+    (icon / "Contents.json").write_text(json.dumps({"images": images, **info}, indent=2), encoding="utf-8")
 
     # Desktop Derp's toolbar icons; context-fill is Firefox's, so black (they're templates).
     for svg in sorted((ROOT / "theme/icons").glob("*.svg")):

@@ -373,7 +373,8 @@ brings in Derp for Android's pages and the shared art first.
   logo and the dork code into the app at build time.
 - `ios/`: Derp for iPhone and iPad (see above). `project.yml` is its Xcode
   project (XcodeGen), `prepare.py` gathers its pages and art, `blocklist.py`
-  turns filter lists into WebKit's rules, and `source.py` writes its app source.
+  turns filter lists into WebKit's rules, `source.py` writes its app source, and
+  `icon.py` draws its app icons (light, and iOS 18's dark and tinted ones).
 - `tests/pairing.py`: Your devices' protocol in Python, and a relay for
   tests.
 - `tests/verify.py`: checks an installed Derp. CI installs, re-installs,

@@ -101,7 +101,7 @@ final class SmokeTests: XCTestCase {
 
         // A download: saved to Downloads, and Derp says where.
         web.links["Download a file"].tap()
-        let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved file.txt to Downloads'")).firstMatch
+        let saved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Saved file.txt to Downloads'")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 15), "No word that the download was saved")
         shot("6-download")
 

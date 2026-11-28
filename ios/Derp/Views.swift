@@ -553,6 +553,10 @@ final class Toast: UILabel {
             toast.addGestureRecognizer(Tap { toast.removeFromSuperview(); action() })
         }
         UIView.animate(withDuration: 0.16) { toast.alpha = 1 }
-        UIView.animate(withDuration: 0.3, delay: action == nil ? 2.4 : 5, options: [.allowUserInteraction], animations: { toast.alpha = 0.01 }) { _ in toast.removeFromSuperview() }
+        // The fade starts when it's due (a delayed animation would make it see-through to
+        // VoiceOver from the start: UIKit sets the end value at once).
+        DispatchQueue.main.asyncAfter(deadline: .now() + (action == nil ? 2.4 : 5)) {
+            UIView.animate(withDuration: 0.3, animations: { toast.alpha = 0 }) { _ in toast.removeFromSuperview() }
+        }
     }
 }

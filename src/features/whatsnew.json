@@ -1,5 +1,19 @@
 [
   {
+    "version": "2.3.0",
+    "title": "Derp for iPhone and iPad",
+    "items": [
+      {
+        "icon": "📱",
+        "title": "Derp for iPhone and iPad",
+        "text": "Derp comes to iPhone and iPad, with your dork, Doodle, folder tabs on iPad and the rest. Install it with SideStore or run it in LiveContainer, then pair it with Derp here.",
+        "desktop": "Settings → You and your dork → Your devices",
+        "android": "⋮ → Your devices",
+        "ios": "⋯ → Your devices"
+      }
+    ]
+  },
+  {
     "version": "2.2.0",
     "title": "Doodle, your way",
     "items": [

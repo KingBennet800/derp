@@ -2,7 +2,7 @@
 
 A fast, fluid web browser built on Firefox, with its own name, logo, look and defaults.
 
-**Website: https://kingbennet800.github.io/derp/**
+**Website: https://bennettholland.com/derp**
 
 Derp is the official Mozilla Firefox engine, downloaded straight from Mozilla
 and verified, then rebranded and tuned on your machine. Derp never redistributes

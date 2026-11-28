@@ -75,7 +75,9 @@ enum Engine: String, CaseIterable {
     func terms(_ url: String) -> String? {
         let templates = self == .doodle ? [template, doodleDuck] : [template]
         guard templates.contains(where: { url.hasPrefix($0.components(separatedBy: "%s")[0]) }) else { return nil }
-        let q = URLComponents(string: url)?.queryItems?.first { $0.name == "q" }?.value?.trimmingCharacters(in: .whitespaces)
+        // Search forms send spaces as "+" (DuckDuckGo's addresses do).
+        let raw = URLComponents(string: url)?.percentEncodedQueryItems?.first { $0.name == "q" }?.value
+        let q = raw?.replacingOccurrences(of: "+", with: "%20").removingPercentEncoding?.trimmingCharacters(in: .whitespaces)
         return (q?.isEmpty ?? true) ? nil : q
     }
 }

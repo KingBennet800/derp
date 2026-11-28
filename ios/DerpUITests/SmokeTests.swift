@@ -44,9 +44,11 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 5), "No \(title) in the menu")
         // On an iPhone the menu is taller than the screen: scroll it, not the page.
         let list = app.collectionViews.containing(match).firstMatch
+        // (It opens upward from a toolbar at the bottom, so its last items are at the top.)
         var tries = 0
-        while !item.isHittable && tries < 6 {
-            (list.exists ? list : app.collectionViews.firstMatch).swipeUp(velocity: .slow)
+        while !item.isHittable && tries < 8 {
+            let menu = list.exists ? list : app.collectionViews.firstMatch
+            if tries < 4 { menu.swipeDown(velocity: .slow) } else { menu.swipeUp(velocity: .slow) }
             tries += 1
         }
         item.tap()
@@ -97,11 +99,11 @@ final class SmokeTests: XCTestCase {
         app.buttons["Back"].tap()
         XCTAssertTrue(page(contains: "Derp’s iOS test site"))
 
-        // A download: saved to Downloads, and shown.
+        // A download: saved to Downloads, and Derp says where.
         web.links["Download a file"].tap()
-        sleep(3)
+        let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved file.txt to Downloads'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 15), "No word that the download was saved")
         shot("6-download")
-        if app.buttons["Done"].waitForExistence(timeout: 5) { app.buttons["Done"].tap() }
 
         // The Passwords page lists the one Derp saved.
         menu("Passwords")

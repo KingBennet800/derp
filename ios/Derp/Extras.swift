@@ -16,6 +16,11 @@ extension BrowserViewController {
         Toast.show(text, in: view, above: toastRoom, palette: palette)
     }
 
+    /// A message that does something when you tap it.
+    func toast(_ text: String, onTap action: @escaping () -> Void) {
+        Toast.show(text, in: view, above: toastRoom, palette: palette, action: action)
+    }
+
     func alert(_ title: String, _ message: String?, actions: [UIAlertAction] = [UIAlertAction(title: "OK", style: .default)]) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         actions.forEach(alert.addAction)
@@ -167,14 +172,20 @@ extension BrowserViewController {
 
     // ── Pages asking for things ────────────────────────────────────────────
 
+    /// A finished download: where it went, and a tap opens it (Quick Look,
+    /// whose Share button saves it anywhere else).
     func downloaded(_ url: URL) {
-        toast("Saved \(url.lastPathComponent) to Downloads. \(app.setup.downloadsHelp)")
-        let preview = QLPreviewController()
-        let source = Preview(url)
-        preview.dataSource = source
-        objc_setAssociatedObject(preview, &previewKey, source, .OBJC_ASSOCIATION_RETAIN)
-        if QLPreviewController.canPreview(url as NSURL) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.present(preview, from: nil) }
+        toast("Saved \(url.lastPathComponent) to Downloads. \(app.setup.downloadsHelp). Tap to open it.") { [weak self] in
+            guard let self else { return }
+            if QLPreviewController.canPreview(url as NSURL) {
+                let preview = QLPreviewController()
+                let source = Preview(url)
+                preview.dataSource = source
+                objc_setAssociatedObject(preview, &previewKey, source, .OBJC_ASSOCIATION_RETAIN)
+                self.present(preview, from: nil)
+            } else {
+                self.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), from: nil)
+            }
         }
     }
 

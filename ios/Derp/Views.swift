@@ -511,13 +511,24 @@ final class TabsPanel: UIView {
     }
 }
 
+/// A tap gesture calling a closure.
+final class Tap: UITapGestureRecognizer {
+    private let handler: () -> Void
+    init(_ handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(fire))
+    }
+    @objc private func fire() { handler() }
+}
+
 extension String {
     func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
 }
 
 /// A short message near the bottom of the window, like Android's toasts.
 final class Toast: UILabel {
-    static func show(_ text: String, in view: UIView, above bottom: CGFloat, palette: Palette) {
+    static func show(_ text: String, in view: UIView, above bottom: CGFloat, palette: Palette, action: (() -> Void)? = nil) {
         view.subviews.compactMap { $0 as? Toast }.forEach { $0.removeFromSuperview() }
         let toast = Toast()
         toast.text = text
@@ -536,7 +547,12 @@ final class Toast: UILabel {
         toast.frame = CGRect(x: (view.bounds.width - w) / 2, y: view.bounds.height - bottom - h - 16, width: w, height: h)
         toast.alpha = 0
         view.addSubview(toast)
+        if let action {
+            toast.isUserInteractionEnabled = true
+            toast.accessibilityTraits = .button
+            toast.addGestureRecognizer(Tap { toast.removeFromSuperview(); action() })
+        }
         UIView.animate(withDuration: 0.16) { toast.alpha = 1 }
-        UIView.animate(withDuration: 0.3, delay: 2.4, options: [], animations: { toast.alpha = 0 }) { _ in toast.removeFromSuperview() }
+        UIView.animate(withDuration: 0.3, delay: action == nil ? 2.4 : 5, options: [.allowUserInteraction], animations: { toast.alpha = 0.01 }) { _ in toast.removeFromSuperview() }
     }
 }

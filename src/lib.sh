@@ -175,10 +175,10 @@ brand_engine() {
   DERP_ENGINE=$target/Contents/Resources "$python" -I "$DERP_HOME/lib/derp-patch.py" >/dev/null || [[ $? == 3 ]] ||
     die "branding failed"
   local plist=$target/Contents/Info.plist strings
-  plutil -replace CFBundleName -string Derp "$plist" &&
-    plutil -replace CFBundleDisplayName -string Derp "$plist" &&
-    plutil -replace CFBundleIdentifier -string "$DERP_BUNDLE_ID" "$plist" &&
-    plutil -replace CFBundleIconFile -string derp.icns "$plist" || die "couldn't brand Info.plist"
+  plutil -replace CFBundleName -string Derp "$plist" || die "couldn't brand Info.plist"
+  plutil -replace CFBundleDisplayName -string Derp "$plist" || die "couldn't brand Info.plist"
+  plutil -replace CFBundleIdentifier -string "$DERP_BUNDLE_ID" "$plist" || die "couldn't brand Info.plist"
+  plutil -replace CFBundleIconFile -string derp.icns "$plist" || die "couldn't brand Info.plist"
   plutil -remove CFBundleIconName "$plist" 2>/dev/null || true # else the asset catalog's fox wins
   # Derp's own profile, never Firefox's, however the app is opened.
   plutil -extract LSEnvironment xml1 -o /dev/null "$plist" 2>/dev/null || plutil -insert LSEnvironment -dictionary "$plist"

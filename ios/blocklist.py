@@ -123,7 +123,7 @@ def _networks(line):
         line = line[2:]
     # Regular expression filters (/…/, maybe with options) are skipped.
     if line.startswith("/") and re.search(r"/(\$[^/]*)?$", line[1:]):
-        return None
+        return []
     options = []
     if "$" in line:
         line, _, opts = line.rpartition("$")
@@ -141,7 +141,7 @@ def _networks(line):
         elif name == "domain":
             domains = _domains(value)
             if domains is None:
-                return None
+                return []
             yes, no = domains
             if yes:
                 trigger["if-domain"] = yes
@@ -234,6 +234,8 @@ def convert(texts):
             trigger = {"url-filter": ".*", "unless-domain": sorted(kept[selector] | plain)}
             hiding.append({"trigger": trigger, "action": {"type": "css-display-none", "selector": selector}})
     for domains, selectors in by_domain.items():
+        # (Not where a site keeps it: example.com##.x with example.com#@#.x.)
+        selectors = [s for s in selectors if s not in kept or (kept[s] is not None and not set(domains) <= kept[s])]
         for i in range(0, len(selectors), CHUNK):
             hiding.append({"trigger": {"url-filter": ".*", "if-domain": list(domains)},
                            "action": {"type": "css-display-none", "selector": ", ".join(selectors[i:i + CHUNK])}})

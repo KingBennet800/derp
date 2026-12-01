@@ -198,6 +198,9 @@ export const DerpPair = {
       console.warn("Derp devices: couldn't leave the relay", e);
     }
     lazy.clearTimeout(this.timer);
+    // (Forgotten too, so pairing again starts the ten-minute syncs afresh.)
+    this.timer = null;
+    this.dueAt = 0;
     this.state = null;
     this.keys = null;
     this.problem = "";

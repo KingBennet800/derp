@@ -32,6 +32,10 @@ die() {
   exit 1
 }
 
+# For big downloads: give up on a connection that won't start or has stalled
+# (else a check from Settings would wait forever).
+PATIENCE=(--connect-timeout 30 --speed-limit 1024 --speed-time 60)
+
 # Newer-than for dotted versions ("159.0.1" vs "159.0").
 version_newer() { [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]; }
 engine_version() {
@@ -105,8 +109,9 @@ install_portable_python() {
 # $2/engine (Linux) or $2/Derp.app (macOS, still Mozilla-signed).
 fetch_firefox() {
   local version=$1 work=$2 arch file
-  mkdir -p "$work"
-  curl -fsS "$FTP/$version/SHA256SUMS" -o "$work/SHA256SUMS"
+  # Each step checks itself: the updater runs this where set -e doesn't apply.
+  mkdir -p "$work" || die "couldn't make $work"
+  curl -fsS "${PATIENCE[@]}" "$FTP/$version/SHA256SUMS" -o "$work/SHA256SUMS" || die "couldn't download Mozilla's SHA256SUMS"
   if [[ $PLATFORM == linux ]]; then
     arch=$(uname -m)
     if [[ $arch == aarch64 || $arch == arm64 ]]; then arch=aarch64; else arch=x86_64; fi
@@ -116,9 +121,9 @@ fetch_firefox() {
   fi
   say "Downloading the Firefox $version engine from ftp.mozilla.org"
   if [[ ${DERP_QUIET:-} ]]; then
-    curl -fsS "$FTP/$version/${file// /%20}" -o "$work/download"
+    curl -fsS "${PATIENCE[@]}" "$FTP/$version/${file// /%20}" -o "$work/download" || die "couldn't download $file"
   else
-    curl -fL --progress-bar "$FTP/$version/${file// /%20}" -o "$work/download"
+    curl -fL --progress-bar "${PATIENCE[@]}" "$FTP/$version/${file// /%20}" -o "$work/download" || die "couldn't download $file"
   fi
 
   say "Verifying Mozilla's checksum and signature"
@@ -130,22 +135,25 @@ fetch_firefox() {
   else
     [[ $(sha256sum "$work/download" | cut -d' ' -f1) == "$expected" ]] || die "checksum mismatch for $file"
     # Linux also checks that SHA256SUMS itself is signed by Mozilla's release key.
-    curl -fsS "$FTP/$version/SHA256SUMS.asc" -o "$work/SHA256SUMS.asc"
-    curl -fsS "$FTP/$version/KEY" -o "$work/KEY"
-    mkdir -m 700 "$work/gnupg"
-    GNUPGHOME="$work/gnupg" gpg -q --import "$work/KEY" 2>/dev/null
+    curl -fsS "${PATIENCE[@]}" "$FTP/$version/SHA256SUMS.asc" -o "$work/SHA256SUMS.asc" || die "couldn't download SHA256SUMS.asc"
+    curl -fsS "${PATIENCE[@]}" "$FTP/$version/KEY" -o "$work/KEY" || die "couldn't download Mozilla's KEY"
+    mkdir -m 700 "$work/gnupg" || die "couldn't make a keyring"
+    GNUPGHOME="$work/gnupg" gpg -q --import "$work/KEY" 2>/dev/null || die "couldn't read Mozilla's KEY"
     GNUPGHOME="$work/gnupg" gpg --status-fd 1 --verify "$work/SHA256SUMS.asc" "$work/SHA256SUMS" 2>/dev/null |
       grep -q "^\[GNUPG:\] VALIDSIG .* $MOZILLA_KEY_FPR\$" || die "SHA256SUMS is not signed by Mozilla's release key"
   fi
 
   if [[ $PLATFORM == linux ]]; then
-    mkdir "$work/engine"
-    tar -xJf "$work/download" -C "$work/engine" --strip-components=1
+    mkdir "$work/engine" || die "couldn't make $work/engine"
+    tar -xJf "$work/download" -C "$work/engine" --strip-components=1 || die "couldn't unpack $file"
   else
     local mount=$work/mount
-    mkdir "$mount"
-    hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$work/download" >/dev/null
-    ditto "$mount/Firefox.app" "$work/Derp.app"
+    mkdir "$mount" || die "couldn't make $mount"
+    hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$work/download" >/dev/null || die "couldn't open $file"
+    if ! ditto "$mount/Firefox.app" "$work/Derp.app"; then
+      hdiutil detach "$mount" -force -quiet
+      die "couldn't copy Firefox.app"
+    fi
     hdiutil detach "$mount" -quiet || hdiutil detach "$mount" -force -quiet
     # The app must carry Mozilla's own valid signature before Derp touches it.
     codesign --verify --deep --strict "$work/Derp.app" || die "Firefox.app's signature doesn't verify"
@@ -153,6 +161,7 @@ fetch_firefox() {
       die "Firefox.app isn't signed by Mozilla"
   fi
   rm -f "$work/download"
+  return 0
 }
 
 # Brand an unpacked engine in place (Linux: a Firefox folder; macOS: an app).
@@ -166,16 +175,16 @@ brand_engine() {
   DERP_ENGINE=$target/Contents/Resources "$python" -I "$DERP_HOME/lib/derp-patch.py" >/dev/null || [[ $? == 3 ]] ||
     die "branding failed"
   local plist=$target/Contents/Info.plist strings
-  plutil -replace CFBundleName -string Derp "$plist"
-  plutil -replace CFBundleDisplayName -string Derp "$plist"
-  plutil -replace CFBundleIdentifier -string "$DERP_BUNDLE_ID" "$plist"
-  plutil -replace CFBundleIconFile -string derp.icns "$plist"
+  plutil -replace CFBundleName -string Derp "$plist" &&
+    plutil -replace CFBundleDisplayName -string Derp "$plist" &&
+    plutil -replace CFBundleIdentifier -string "$DERP_BUNDLE_ID" "$plist" &&
+    plutil -replace CFBundleIconFile -string derp.icns "$plist" || die "couldn't brand Info.plist"
   plutil -remove CFBundleIconName "$plist" 2>/dev/null || true # else the asset catalog's fox wins
   # Derp's own profile, never Firefox's, however the app is opened.
   plutil -extract LSEnvironment xml1 -o /dev/null "$plist" 2>/dev/null || plutil -insert LSEnvironment -dictionary "$plist"
-  plutil -replace LSEnvironment.XRE_PROFILE_PATH -string "$DERP_HOME/profile" "$plist"
+  plutil -replace LSEnvironment.XRE_PROFILE_PATH -string "$DERP_HOME/profile" "$plist" || die "couldn't set Derp's profile"
   # No crash reporter window offering to send reports to Mozilla.
-  plutil -replace LSEnvironment.MOZ_CRASHREPORTER_DISABLE -string 1 "$plist"
+  plutil -replace LSEnvironment.MOZ_CRASHREPORTER_DISABLE -string 1 "$plist" || die "couldn't turn off the crash reporter"
   # Localized names override Info.plist's (the menu bar would still say Firefox).
   for strings in "$target"/Contents/Resources/*.lproj/InfoPlist.strings; do
     [[ -f $strings ]] || continue
@@ -183,7 +192,7 @@ brand_engine() {
     plutil -replace CFBundleName -string Derp "$strings"
     plutil -replace CFBundleDisplayName -string Derp "$strings"
   done
-  cp "$DERP_HOME/brand/build/derp.icns" "$target/Contents/Resources/derp.icns"
+  cp "$DERP_HOME/brand/build/derp.icns" "$target/Contents/Resources/derp.icns" || die "couldn't copy Derp's icon"
   # Branding changes files Mozilla signed, so re-sign for this Mac (ad hoc).
   codesign --force --deep --sign - "$target" 2>/dev/null || die "couldn't sign Derp.app"
   xattr -cr "$target" 2>/dev/null || true
@@ -214,21 +223,27 @@ register_app() {
 }
 
 # Fetch, verify and brand Firefox $1, staging it for apply_staged.
+# It's built next to where it's staged (one disk, so moving it there is a
+# rename, not a copy), and marked ready only once it's all there: a staged
+# engine that isn't marked ready is never swapped in. Each step checks itself,
+# since the updater runs this where set -e doesn't apply.
 stage_engine() {
-  local version=$1 work
-  work=$(mktemp -d "${TMPDIR:-/tmp}/derp-engine.XXXXXX")
+  local version=$1 work parent
+  parent=$(dirname "$DERP_STAGED")
+  mkdir -p "$parent" || die "couldn't make $parent"
+  rm -rf "$parent"/.derp-engine.* # (a run that was stopped partway)
+  work=$(mktemp -d "$parent/.derp-engine.XXXXXX") || die "couldn't make a folder in $parent"
   fetch_firefox "$version" "$work"
   local built
   built=$([[ $PLATFORM == macos ]] && echo "$work/Derp.app" || echo "$work/engine")
   say "Branding engine $version"
   brand_engine "$built"
+  rm -rf "$DERP_STAGED" || die "couldn't clear $DERP_STAGED"
+  mv "$built" "$DERP_STAGED" || die "couldn't stage the engine"
   if [[ $PLATFORM == macos ]]; then
-    touch "$built/Contents/.derp-ready"
+    touch "$DERP_STAGED/Contents/.derp-ready" || die "couldn't mark the engine ready"
   else
-    touch "$built/.derp-ready"
+    touch "$DERP_STAGED/.derp-ready" || die "couldn't mark the engine ready"
   fi
-  rm -rf "$DERP_STAGED"
-  mkdir -p "$(dirname "$DERP_STAGED")"
-  mv "$built" "$DERP_STAGED"
   rm -rf "$work"
 }

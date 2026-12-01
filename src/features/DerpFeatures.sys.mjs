@@ -37,15 +37,24 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 // resource://derp/<name>, versioned by the file's modification time so the
-// startup cache never serves an older copy after an update.
+// startup cache never serves an older copy after an update. Worked out once
+// per session: an update that lands while Derp runs mustn't give Settings
+// fresh copies of modules that never started (their init() ran on the old ones).
+const URLS = new Map();
 function derpURL(name) {
-  const base = Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler).getSubstitution("derp");
-  const file = base.QueryInterface(Ci.nsIFileURL).file.clone();
-  for (const part of name.split("/")) {
-    file.append(part);
+  if (!URLS.has(name)) {
+    const base = Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler).getSubstitution("derp");
+    const file = base.QueryInterface(Ci.nsIFileURL).file.clone();
+    for (const part of name.split("/")) {
+      file.append(part);
+    }
+    URLS.set(name, `resource://derp/${name}?v=${file.exists() ? file.lastModifiedTime : 0}`);
   }
-  return `resource://derp/${name}?v=${file.exists() ? file.lastModifiedTime : 0}`;
+  return URLS.get(name);
 }
+
+// What Settings loads (see addPane), noted at startup with everything else.
+const SETTINGS_FILES = ["DerpSettings.mjs", "derp-settings.js", "DerpDork.sys.mjs", "DerpDuck.sys.mjs", "DerpPair.sys.mjs", "DerpUpdates.sys.mjs", "DerpWhatsNew.sys.mjs"];
 
 const PREFS = {
   memorySaver: "derp.memorySaver.enabled",
@@ -54,6 +63,7 @@ const PREFS = {
 
 export const DerpFeatures = {
   init() {
+    SETTINGS_FILES.forEach(derpURL);
     const onStartup = () => {
       Services.obs.removeObserver(onStartup, "final-ui-startup");
       for (const feature of [Strings, WebApps, MemorySaver, Dork, Duck, Fun, Pet, Stickers, WhatsNew, Doodle, Pair, SettingsSection, Layout]) {

@@ -380,7 +380,7 @@ def rebuild_jar(jar, pristine, brand_files, art):
     import zipfile
 
     counts = {"files": 0, "text": 0, "images": 0}
-    tmp = jar.with_name(jar.name + ".derp-tmp")
+    tmp = jar.with_name(f"{jar.name}.derp-tmp-{os.getpid()}")
     with zipfile.ZipFile(tmp, "w") as z:
         for name, method, data in read_jar(pristine):
             new = None
@@ -441,6 +441,26 @@ def derp_running():
     return False
 
 
+def one_at_a_time():
+    """Holds a lock for the whole run, so a second launch (a double-click)
+    waits for the first to finish rather than branding the same files."""
+    HOME.mkdir(parents=True, exist_ok=True)
+    handle = open(HOME / ".derp-patch.lock", "a+")
+    if PLATFORM == "windows":
+        import msvcrt
+
+        while True:
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                return handle
+            except OSError:
+                continue  # (it gives up after 10 seconds; keep waiting)
+    import fcntl
+
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
 def apply_staged_update():
     """Swap in the already-branded engine derp-update left in firefox.next."""
     if not (STAGED / ".derp-ready").exists():
@@ -459,6 +479,7 @@ def apply_staged_update():
 
 
 def main():
+    lock = one_at_a_time()  # noqa: F841 (held until Derp's patched)
     if "--launch" in sys.argv[1:]:
         if derp_running():
             return RUNNING
@@ -477,6 +498,7 @@ def main():
         return 0
 
     art = Art()
+    done = dict(known)
     for rel, jar in jars.items():
         pristine = jar.with_name(jar.name + ".firefox")
         # A changed archive means a fresh Firefox (first install or an
@@ -485,6 +507,11 @@ def main():
             shutil.copy2(jar, pristine)
         counts = rebuild_jar(jar, pristine, FILE_REPLACEMENTS[rel], art)
         print(f"derp-patch: {rel}: {counts['files']} files, {counts['text']} text, {counts['images']} images rebranded")
+        # Noted at once: if the run stops before the next archive, this one
+        # (branded now) must never be taken for a fresh Firefox's pristine copy.
+        # (The assets are noted only once all are done, so the rest get branded.)
+        done[rel] = signature(jar)
+        STAMP.write_text(json.dumps({"jars": done, "assets": stamp.get("assets")}))
 
     icons = ENGINE / "browser/chrome/icons/default"
     for name, source in WINDOW_ICONS.items():

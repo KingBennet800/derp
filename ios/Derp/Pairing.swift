@@ -143,8 +143,11 @@ final class Pairing {
     // ── When to sync ───────────────────────────────────────────────────────
 
     /// Derp came to the screen: sync soon, then every ten minutes while it's there.
+    /// (Back after a moment away, the ten minutes carry on from the last sync.)
     func resumed() {
-        if paired, now() - ((summary["syncedAt"] as? Int64) ?? 0) > 60_000 { syncSoon(2) }
+        guard paired else { return }
+        let since = TimeInterval(now() - ((summary["syncedAt"] as? Int64) ?? 0)) / 1000
+        syncSoon(since > 60 ? 2 : max(2, Pairing.every - since))
     }
 
     /// Derp left the screen: send your open tabs, and stop syncing on a timer.
@@ -248,7 +251,7 @@ final class Pairing {
         self.keys = nil
         try? FileManager.default.removeItem(at: file)
         Keychain.set(nil, for: "pairing.secret")
-        summary = ["paired": false]
+        show(["paired": false])
     }
 
     // ── Syncing (on the queue) ─────────────────────────────────────────────
@@ -517,9 +520,14 @@ final class Pairing {
 
     /// What the Your devices page shows.
     private func publish() {
-        guard let state else { summary = ["paired": false]; return }
+        guard let state else { return show(["paired": false]) }
         let devices = (state["devices"] as? [String: Any] ?? [:]).values.map { $0 }
-        summary = ["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? ""]
+        show(["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? ""])
+    }
+
+    /// The summary's read on the main thread (the menu, the page), so it's set there.
+    private func show(_ value: [String: Any]) {
+        DispatchQueue.main.async { self.summary = value }
     }
 
     static func isWeb(_ url: String) -> Bool {

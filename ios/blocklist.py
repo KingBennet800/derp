@@ -7,7 +7,9 @@ Origin, so this keeps what its rule format can say and leaves the rest out:
 - ||example.com^, |https://…, plain patterns with * and ^ → "block", with
   $third-party, $domain=, $match-case and resource types;
 - ##selector and example.com##selector (plain CSS) → "css-display-none";
-- @@ exceptions → "ignore-previous-rules", after everything they could undo.
+- @@ exceptions → "ignore-previous-rules", after everything they could undo;
+- example.com#@#selector, and @@||example.com^$generichide/$elemhide → the
+  hidden elements (for those sites) leave out the sites they exempt.
 
 Anything else (scriptlets, extended CSS, redirects, $csp, $removeparam…) is
 skipped. A rule WebKit can't compile would sink the whole list, so selectors
@@ -27,6 +29,10 @@ SAMPLE = """! Derp test rules
 ##.derp-test-ad
 example.org##.sponsored
 @@||ads.example.com/allowed/*
+||track.example.com^$domain=example.com|~safe.example.com
+##.derp-test-box
+quiet.example#@#.derp-test-box
+@@||plain.example^$generichide
 """
 
 # WebKit's resource types for filter options.
@@ -53,6 +59,7 @@ SELECTOR = re.compile(r"^[A-Za-z0-9_\-\.#\[\]=\"'~\^\$\*\|:\(\)\s>+,]+$")
 PSEUDO = re.compile(r":(?!not\(|nth-child\(|nth-of-type\(|first-child|last-child|first-of-type|last-of-type|only-child|empty\b)")
 DOMAIN = re.compile(r"^[a-z0-9.\-]+$")
 CHUNK = 250
+LIMIT = 149_000
 
 
 def _pattern(text, anchored_domain):
@@ -102,7 +109,15 @@ def _domains(value):
 
 
 def _network(line):
-    """A blocking or exception rule, or None."""
+    """A blocking or exception rule, or None. (See _networks for $domain=a|~b.)"""
+    rules = _networks(line)
+    return rules[0] if rules else None
+
+
+def _networks(line):
+    """The rules for a blocking or exception line: none, one, or (for
+    $domain=a.com|~b.a.com, which one WebKit trigger can't say) the rule for
+    a.com plus an exception for b.a.com."""
     exception = line.startswith("@@")
     if exception:
         line = line[2:]
@@ -115,6 +130,7 @@ def _network(line):
         options = [o.strip() for o in opts.split(",") if o.strip()]
     trigger = {}
     types = []
+    exempt = []
     for option in options:
         name, _, value = option.partition("=")
         name = name.lower()
@@ -129,6 +145,7 @@ def _network(line):
             yes, no = domains
             if yes:
                 trigger["if-domain"] = yes
+                exempt = no
             elif no:
                 trigger["unless-domain"] = no
         elif name == "match-case":
@@ -140,17 +157,20 @@ def _network(line):
         elif name in HARMLESS:
             continue
         else:
-            return None
+            return []
     anchored = line.startswith("||")
     pattern = _pattern(line[2:] if anchored else line, anchored)
     if pattern is None:
-        return None
+        return []
     trigger = {"url-filter": pattern, **trigger}
     if types:
         trigger["resource-type"] = sorted(set(types))
         if "document" in types and not exception:
             trigger["load-context"] = ["child-frame"]
-    return {"trigger": trigger, "action": {"type": "ignore-previous-rules" if exception else "block"}}
+    rules = [{"trigger": trigger, "action": {"type": "ignore-previous-rules" if exception else "block"}}]
+    if exempt and not exception:
+        rules.append({"trigger": {**trigger, "if-domain": exempt}, "action": {"type": "ignore-previous-rules"}})
+    return rules
 
 
 def _selector_ok(selector):
@@ -161,6 +181,8 @@ def convert(texts):
     """WebKit rules from the given filter lists' texts."""
     block, exceptions = [], []
     generic, by_domain = [], {}
+    # Selectors some sites keep (example.com#@#.ad), and sites that keep all generic ones.
+    kept, plain = {}, set()
     seen = set()
     for text in texts:
         for raw in text.splitlines():
@@ -183,22 +205,42 @@ def convert(texts):
                 key = tuple(sorted("*" + n.lower() for n in names))
                 by_domain.setdefault(key, []).append(selector)
                 continue
+            if "#@#" in line:
+                domains, _, selector = line.partition("#@#")
+                names = [n.lower() for n in domains.split(",") if n]
+                if not names:
+                    kept[selector] = None  # kept everywhere: never hidden
+                elif all(DOMAIN.match(n) for n in names) and kept.get(selector, ()) is not None:
+                    kept.setdefault(selector, set()).update("*" + n for n in names)
+                continue
             if "#" in line and re.search(r"#[@?$%]#", line):
                 continue
-            rule = _network(line)
-            if rule is None:
+            whole = re.match(r"^@@\|\|([a-z0-9.\-]+)\^?\$(?:.*,)?(generichide|elemhide|ghide|ehide)(,.*)?$", line, re.I)
+            if whole:
+                plain.add("*" + whole.group(1).lower())
                 continue
-            (exceptions if rule["action"]["type"] == "ignore-previous-rules" else block).append(rule)
-    rules = list(block)
-    for i in range(0, len(generic), CHUNK):
-        rules.append({"trigger": {"url-filter": ".*"}, "action": {"type": "css-display-none", "selector": ", ".join(generic[i:i + CHUNK])}})
+            for rule in _networks(line):
+                (exceptions if rule["action"]["type"] == "ignore-previous-rules" else block).append(rule)
+    hiding = []
+    everywhere = [s for s in dict.fromkeys(generic) if s not in kept]
+    for i in range(0, len(everywhere), CHUNK):
+        trigger = {"url-filter": ".*"}
+        if plain:
+            trigger["unless-domain"] = sorted(plain)
+        hiding.append({"trigger": trigger, "action": {"type": "css-display-none", "selector": ", ".join(everywhere[i:i + CHUNK])}})
+    # A selector some sites keep hides everywhere else (one kept everywhere, nowhere).
+    for selector in dict.fromkeys(generic):
+        if kept.get(selector, 0):
+            trigger = {"url-filter": ".*", "unless-domain": sorted(kept[selector] | plain)}
+            hiding.append({"trigger": trigger, "action": {"type": "css-display-none", "selector": selector}})
     for domains, selectors in by_domain.items():
         for i in range(0, len(selectors), CHUNK):
-            rules.append({"trigger": {"url-filter": ".*", "if-domain": list(domains)},
-                          "action": {"type": "css-display-none", "selector": ", ".join(selectors[i:i + CHUNK])}})
-    rules.extend(exceptions)
-    # WebKit's limit for one list.
-    return rules[:149_000]
+            hiding.append({"trigger": {"url-filter": ".*", "if-domain": list(domains)},
+                           "action": {"type": "css-display-none", "selector": ", ".join(selectors[i:i + CHUNK])}})
+    # WebKit's limit for one list: if it's over, blocking rules give way, never
+    # the exceptions (dropping one of those would block what a site needs).
+    room = max(0, LIMIT - len(hiding) - len(exceptions))
+    return block[:room] + hiding + exceptions
 
 
 if __name__ == "__main__":

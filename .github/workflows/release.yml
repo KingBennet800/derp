@@ -12,6 +12,10 @@ on:
         description: The tag to release
         type: string
         required: true
+    outputs:
+      published:
+        description: Whether the release went out (the checks after it may still fail)
+        value: ${{ jobs.publish.outputs.published }}
 
 permissions:
   contents: write
@@ -76,6 +80,8 @@ jobs:
   publish:
     needs: [android, ios]
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.publish.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -100,6 +106,7 @@ jobs:
           sha256sum "$name.tar.gz" "$name.zip" derp-android-*.apk Derp.ipa derp-source.json > SHA256SUMS
           cat SHA256SUMS
       - name: Publish
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -121,6 +128,8 @@ jobs:
             curl -fsSL "$latest/SHA256SUMS" -o SHA256SUMS && grep -q " derp-$(cat VERSION).tar.gz" SHA256SUMS && break
             sleep 10
           done
+          # (Else it would check the previous release's files, and pass.)
+          grep -q " derp-$(cat VERSION).tar.gz" SHA256SUMS || { echo "::error::derp-$(cat VERSION) never became the latest release download"; exit 1; }
           for flavor in arm64 arm x86_64; do
             curl -fsSL "$latest/derp-android-$flavor.apk" -o "derp-android-$flavor.apk"
           done

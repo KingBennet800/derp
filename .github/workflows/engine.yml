@@ -1,9 +1,11 @@
 name: Engine update
 
 # Every week: if Mozilla has released a newer GeckoView (the Firefox engine
-# Derp for Android runs on), build Derp for Android with it and test it on an
-# emulator, then release a patch version of Derp with the new engine. Installed
-# copies of Derp update themselves from that release.
+# Derp for Android runs on), build the last release of Derp for Android with it
+# and test it on an emulator, then release a patch version: the last release's
+# code with the new engine, never unreleased work from main. main then moves
+# to that version and engine too. Installed copies of Derp update themselves
+# from that release.
 #
 # Run it by hand with "test only" to try the newest GeckoView without releasing.
 on:
@@ -31,14 +33,23 @@ jobs:
     outputs:
       latest: ${{ steps.versions.outputs.latest }}
       newer: ${{ steps.versions.outputs.newer }}
+      base: ${{ steps.versions.outputs.base }}
     steps:
       - uses: actions/checkout@v5
-      - name: Compare Derp's GeckoView with Mozilla's newest
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Compare the last release's GeckoView with Mozilla's newest
         id: versions
         run: |
           metadata=https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/maven-metadata.xml
           latest=$(curl -fsSL "$metadata" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p' | head -n1)
-          current=$(cat android/geckoview-version.txt)
+          base=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$base" ]; then
+            echo "::error::No release tag to build on"
+            exit 1
+          fi
+          current=$(git show "$base:android/geckoview-version.txt")
           if [ -z "$latest" ]; then
             echo "::error::Couldn't read GeckoView's newest release from $metadata"
             exit 1
@@ -47,9 +58,10 @@ jobs:
           if [ "$latest" != "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)" = "$latest" ]; then
             newer=true
           fi
-          echo "GeckoView: Derp has $current; Mozilla's newest is $latest (newer: $newer)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "GeckoView: Derp $base has $current; Mozilla's newest is $latest (newer: $newer)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "latest=$latest" >>"$GITHUB_OUTPUT"
           echo "newer=$newer" >>"$GITHUB_OUTPUT"
+          echo "base=$base" >>"$GITHUB_OUTPUT"
 
   test:
     needs: check
@@ -57,6 +69,8 @@ jobs:
     uses: ./.github/workflows/android.yml
     with:
       geckoview: ${{ needs.check.outputs.latest }}
+      # What's released: the last release, with the new engine.
+      ref: ${{ needs.check.outputs.base }}
 
   bump:
     needs: [check, test]
@@ -67,23 +81,41 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ needs.check.outputs.base }}
+          fetch-depth: 0
       - name: Next patch version, with the new engine
         id: bump
         env:
           GECKOVIEW: ${{ needs.check.outputs.latest }}
+          BASE: ${{ needs.check.outputs.base }}
         run: |
-          IFS=. read -r major minor patch <VERSION
-          version="$major.$minor.$((patch + 1))"
-          echo "$version" >VERSION
-          echo "$GECKOVIEW" >android/geckoview-version.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          IFS=. read -r major minor patch <VERSION
+          version="$major.$minor.$((patch + 1))"
+          # The release: the last one ($BASE) with the new engine, tagged on its own
+          # commit (not on main, which may hold work that isn't released yet).
+          echo "$version" >VERSION
+          echo "$GECKOVIEW" >android/geckoview-version.txt
           git commit -am "Derp $version: GeckoView $GECKOVIEW"
           git tag -a "v$version" -m "Derp $version: GeckoView $GECKOVIEW"
-          git push origin HEAD:main "v$version"
+          git push origin "v$version"
           echo "tag=v$version" >>"$GITHUB_OUTPUT"
-          echo "Released Derp $version with GeckoView $GECKOVIEW" >>"$GITHUB_STEP_SUMMARY"
+          echo "Released Derp $version ($BASE with GeckoView $GECKOVIEW)" >>"$GITHUB_STEP_SUMMARY"
+          # main moves to the new engine, and to this version unless it's ahead
+          # already. (Tried again if main moves meanwhile.)
+          for attempt in 1 2 3; do
+            git fetch -q origin main
+            git checkout -q -B main origin/main
+            echo "$GECKOVIEW" >android/geckoview-version.txt
+            if [ "$(printf '%s\n%s\n' "$(cat VERSION)" "$version" | sort -V | tail -n1)" = "$version" ]; then
+              echo "$version" >VERSION
+            fi
+            git diff --quiet || git commit -qam "Derp $version: GeckoView $GECKOVIEW"
+            git push -q origin HEAD:main && exit 0
+            sleep 10
+          done
+          echo "::warning::Released v$version, but main couldn't be moved to it; set VERSION and android/geckoview-version.txt by hand"
 
   # Pushes made with the workflow's own token don't start other workflows, so
   # the release and the website update are called from here.
@@ -94,8 +126,10 @@ jobs:
       tag: ${{ needs.bump.outputs.tag }}
     secrets: inherit
 
+  # Once the release is out, even if a check after it fails (or is cancelled).
   website:
     needs: [bump, release]
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' }}
     uses: ./.github/workflows/pages.yml
     with:
       ref: ${{ needs.bump.outputs.tag }}

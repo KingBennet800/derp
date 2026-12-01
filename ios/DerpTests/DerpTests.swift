@@ -9,6 +9,10 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Address.toURL("https://x.org/?q=1", engine: .doodle), "https://x.org/?q=1")
         XCTAssertEqual(Address.toURL("how do ducks sleep", engine: .doodle, doodle: .google), "https://www.google.com/search?q=how%20do%20ducks%20sleep&doodle=1")
         XCTAssertEqual(Address.toURL("ducks", engine: .bing), "https://www.bing.com/search?q=ducks")
+        // IP addresses open (a router's page); they aren't searched for.
+        XCTAssertEqual(Address.toURL("192.168.1.1", engine: .doodle), "http://192.168.1.1")
+        XCTAssertEqual(Address.toURL("10.0.0.1:8080/admin", engine: .doodle), "http://10.0.0.1:8080/admin")
+        XCTAssertEqual(Address.toURL("[::1]:3000", engine: .doodle), "http://[::1]:3000")
     }
 
     func testDoodleOnDuckDuckGo() {
@@ -32,6 +36,20 @@ final class EngineTests: XCTestCase {
         // YouTube's si is a tracker; elsewhere it may mean something.
         XCTAssertEqual(Address.stripped(URL(string: "https://www.youtube.com/watch?v=1&si=2")!)?.absoluteString, "https://www.youtube.com/watch?v=1")
         XCTAssertNil(Address.stripped(URL(string: "https://example.com/?si=2")!))
+        // What's kept stays encoded as it was: an encoded + is still a +, not a space.
+        XCTAssertEqual(Address.stripped(URL(string: "https://x.example/verify?token=Ab%2Bc&utm_source=email")!)?.absoluteString,
+                       "https://x.example/verify?token=Ab%2Bc")
+    }
+
+    func testLoginsMatch() {
+        XCTAssertTrue(Logins.matches("https://bank.example", scheme: "https", host: "bank.example", port: 0))
+        XCTAssertTrue(Logins.matches("https://bank.example", scheme: "https", host: "www.bank.example", port: 0))
+        XCTAssertTrue(Logins.matches("http://old.example", scheme: "https", host: "old.example", port: 0))
+        XCTAssertTrue(Logins.matches("https://x.example:8443", scheme: "https", host: "x.example", port: 8443))
+        // Never an https password on plain http, another subdomain, or another port.
+        XCTAssertFalse(Logins.matches("https://bank.example", scheme: "http", host: "bank.example", port: 0))
+        XCTAssertFalse(Logins.matches("https://blog.example", scheme: "https", host: "evil.blog.example", port: 0))
+        XCTAssertFalse(Logins.matches("https://x.example", scheme: "https", host: "x.example", port: 8443))
     }
 }
 

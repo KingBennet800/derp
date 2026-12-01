@@ -29,12 +29,14 @@ extension BrowserViewController {
 
     /// A pairing code's link: pair with the computer that showed it, once you say so.
     func confirmPair(_ link: String) {
-        guard Pairing.parse(link) != nil else {
+        guard let (_, relay) = Pairing.parse(link) else {
             return toast("That pairing code didn’t work. Make a new one on your computer.")
         }
         let here = UIDevice.current.userInterfaceIdiom == .pad ? "this iPad" : "this iPhone"
         let already = app.pairing.paired ? "\n\nDerp on \(here) is paired already; it’ll leave that pair for this one." : ""
-        alert("Pair with your computer?", "Your bookmarks, passwords and open tabs will be shared between Derp here and on your computer, end-to-end encrypted. Derp’s relay passes them along without being able to read them.\(already)", actions: [
+        // A code made for someone else's relay says so: everything you sync would go there.
+        let elsewhere = relay == Pairing.relay ? "" : "\n\nThis code syncs through \(URL(string: relay)?.host ?? relay), not Derp’s relay. Only pair if your computer showed it."
+        alert("Pair with your computer?", "Your bookmarks, passwords and open tabs will be shared between Derp here and on your computer, end-to-end encrypted. Derp’s relay passes them along without being able to read them.\(elsewhere)\(already)", actions: [
             UIAlertAction(title: "Cancel", style: .cancel),
             UIAlertAction(title: "Pair", style: .default) { [weak self] _ in
                 self?.app.pairing.join(link) { message in

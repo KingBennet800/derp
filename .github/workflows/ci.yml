@@ -21,7 +21,7 @@ jobs:
       - name: shellcheck
         run: shellcheck -x install.sh uninstall.sh src/lib.sh src/derp src/derp-update
       - name: Python compiles
-        run: python3 -m py_compile src/derp-patch.py tests/verify.py brand/make-assets.py site/build.py
+        run: python3 -m py_compile src/derp-patch.py tests/verify.py tests/relay.py tests/desktop_pairing.py brand/make-assets.py site/build.py
       - name: Website builds
         run: python3 site/build.py
       - name: Workflows are valid (actionlint)
@@ -32,6 +32,23 @@ jobs:
         run: |
           grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' VERSION
           test -s brand/build/derp.ico && test -s brand/build/derp.icns
+
+  # Pairing: the live relay's PHP, run on PHP's own server, and desktop Derp's
+  # side of the protocol, both against tests/pairing.py.
+  pairing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet cryptography
+      - name: The relay parses
+        run: php -l relay/derp-relay.php
+      - name: The relay works
+        run: python tests/relay.py
+      - name: Desktop Derp pairs the way the reference does
+        run: python tests/desktop_pairing.py
 
   unix:
     name: ${{ matrix.os }}

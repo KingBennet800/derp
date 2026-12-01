@@ -91,7 +91,8 @@ export const DerpDuck = {
       const t = duration ? Math.min(1, (now - start) / duration) : 1;
       const kept = Math.round(text.length * (1 - t));
       urlbar.value = text.slice(0, kept);
-      duck.style.insetInlineStart = `${at(kept)}px`;
+      // (Physical: at() measures from the left, whichever way the text runs.)
+      duck.style.left = `${at(kept)}px`;
       if (t < 1) {
         win.requestAnimationFrame(step);
         return;

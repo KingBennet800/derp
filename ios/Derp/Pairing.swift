@@ -143,8 +143,11 @@ final class Pairing {
     // ── When to sync ───────────────────────────────────────────────────────
 
     /// Derp came to the screen: sync soon, then every ten minutes while it's there.
+    /// (Back after a moment away, the ten minutes carry on from the last sync.)
     func resumed() {
-        if paired, now() - ((summary["syncedAt"] as? Int64) ?? 0) > 60_000 { syncSoon(2) }
+        guard paired else { return }
+        let since = TimeInterval(now() - ((summary["syncedAt"] as? Int64) ?? 0)) / 1000
+        syncSoon(since > 60 ? 2 : max(2, Pairing.every - since))
     }
 
     /// Derp left the screen: send your open tabs, and stop syncing on a timer.
@@ -248,7 +251,7 @@ final class Pairing {
         self.keys = nil
         try? FileManager.default.removeItem(at: file)
         Keychain.set(nil, for: "pairing.secret")
-        summary = ["paired": false]
+        show(["paired": false])
     }
 
     // ── Syncing (on the queue) ─────────────────────────────────────────────
@@ -403,9 +406,10 @@ final class Pairing {
         return changes
     }
 
-    /// Deletions are remembered for 90 days, so the other devices hear of them.
+    /// Deletions are remembered for 150 days, so the other devices hear of them:
+    /// longer than the relay keeps a quiet device's slot (120 days), so an old snapshot can't bring back what you deleted.
     private func forgetOld(_ ledger: inout [String: Any]) {
-        let old = now() - 90 * Pairing.day
+        let old = now() - 150 * Pairing.day
         for list in ["bookmarks", "logins"] {
             var entries = ledger[list] as? [String: [String: Any]] ?? [:]
             entries = entries.filter { !($0.value["gone"] as? Bool == true && at($0.value["at"]) < old) }
@@ -517,9 +521,14 @@ final class Pairing {
 
     /// What the Your devices page shows.
     private func publish() {
-        guard let state else { summary = ["paired": false]; return }
+        guard let state else { return show(["paired": false]) }
         let devices = (state["devices"] as? [String: Any] ?? [:]).values.map { $0 }
-        summary = ["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? ""]
+        show(["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? ""])
+    }
+
+    /// The summary's read on the main thread (the menu, the page), so it's set there.
+    private func show(_ value: [String: Any]) {
+        DispatchQueue.main.async { self.summary = value }
     }
 
     static func isWeb(_ url: String) -> Bool {

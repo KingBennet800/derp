@@ -3,6 +3,8 @@ package io.github.kingbennet800.derp
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,6 +46,9 @@ class Tab(val private: Boolean) {
     var state: GeckoSession.SessionState? = null
     var sleeping: GeckoSession.SessionState? = null
     val asleep get() = sleeping != null
+
+    /** When its page last crashed (one that keeps crashing isn't reloaded again and again). */
+    var crashedAt = 0L
 }
 
 // Doodle's DuckDuckGo settings: links and addresses in Derp's colors, light
@@ -97,6 +102,7 @@ class Browser(val app: DerpApp) {
     var current: Tab? = null
         private set
     var ui: MainActivity? = null
+    private val main = Handler(Looper.getMainLooper())
     private var pagesBase: String? = null
     private var pages: WebExtension? = null
     private var started = false
@@ -161,7 +167,9 @@ class Browser(val app: DerpApp) {
                 if (welcome) openWelcome()
             }
         }
-        if (!handle(intent) && tabs.isEmpty()) newTab(null)
+        handle(intent)
+        // (A pairing code opens no tab, and a first start has none to restore.)
+        if (tabs.isEmpty()) newTab(null)
         (current ?: tabs.lastOrNull())?.let { select(it) }
     }
 
@@ -323,6 +331,8 @@ class Browser(val app: DerpApp) {
             scheme.containsMatchIn(text) -> text
             !text.contains(' ') && Regex("^localhost(:\\d+)?(/.*)?$").matches(text) -> "http://$text"
             !text.contains(' ') && Regex("^[^/\\s]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$").matches(text) -> "https://$text"
+            // An IP address (a router's page, say) opens; it isn't searched for.
+            !text.contains(' ') && IP.matches(text) -> "http://$text"
             else -> engine.search(Uri.encode(text), doodle, app.dark)
         }
     }
@@ -434,7 +444,8 @@ class Browser(val app: DerpApp) {
     fun sleepIdleTabs(all: Boolean = false) {
         if (!memorySaver) return
         val idle = System.currentTimeMillis() - IDLE
-        tabs.filter { it !== current && !it.asleep && !it.playing && it.pending == null && it.session.isOpen && (all || it.seen < idle) }
+        // (Not private tabs: closing them all would end the private session, and sign you out.)
+        tabs.filter { it !== current && !it.private && !it.asleep && !it.playing && it.pending == null && it.session.isOpen && (all || it.seen < idle) }
             .forEach { sleep(it) }
     }
 
@@ -492,9 +503,11 @@ class Browser(val app: DerpApp) {
             changed(tab)
         }
 
-        /** Links that open a new window open a new tab. */
+        /** Links that open a new window open a new tab. GeckoView opens its
+         * session itself (it has to be unopened here); the tab shows once it has. */
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
-            val child = newTab(null, private = tab.private, parent = tab, open = false)
+            val child = newTab(null, private = tab.private, select = false, parent = tab, open = false)
+            showWhenOpen(child)
             return GeckoResult.fromValue(child.session)
         }
 
@@ -503,8 +516,10 @@ class Browser(val app: DerpApp) {
             session: GeckoSession,
             request: GeckoSession.NavigationDelegate.LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
+            // Pairing codes come from your computer's QR code (the camera, or the
+            // address bar), never from a web page: a page could pick the code.
             if (request.uri.startsWith(Pairing.LINK)) {
-                ui?.confirmPair(request.uri)
+                if (request.isDirectNavigation) ui?.confirmPair(request.uri) else if (request.hasUserGesture) ui?.pairFromComputer()
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
             doodleOnDuck(request.uri)?.let { duck ->
@@ -513,7 +528,9 @@ class Browser(val app: DerpApp) {
             }
             val scheme = Uri.parse(request.uri).scheme?.lowercase() ?: return null
             if (scheme in WEB_SCHEMES) return null
-            ui?.openExternal(request.uri, tab)
+            // At once for a link you tap; a page on its own asks first, and a tab
+            // you aren't looking at can't.
+            if (request.hasUserGesture) ui?.openExternal(request.uri, tab) else if (tab === current) ui?.openExternal(request.uri, tab, asking = true)
             return GeckoResult.fromValue(AllowOrDeny.DENY)
         }
     }
@@ -580,16 +597,53 @@ class Browser(val app: DerpApp) {
             if (activity != null) activity.download(response) else response.body?.close()
         }
 
-        override fun onCrash(session: GeckoSession) = recover(tab)
+        override fun onCrash(session: GeckoSession) = recover(tab, crashed = true)
 
-        override fun onKill(session: GeckoSession) = recover(tab)
+        override fun onKill(session: GeckoSession) = recover(tab, crashed = false)
     }
 
-    /** A tab's page crashed: start it again where it was. */
-    private fun recover(tab: Tab) {
+    /** A tab's page crashed, or Android ended its content process for memory.
+     * Tabs you aren't looking at fall asleep, and wake up where they were
+     * (history and all) when you do, rather than all loading again at once.
+     * The tab you're on comes back now, unless it crashed a moment ago too. */
+    private fun recover(tab: Tab, crashed: Boolean) {
+        val state = tab.state
+        val now = System.currentTimeMillis()
+        val again = crashed && now - tab.crashedAt < CRASH_AGAIN
+        if (crashed) tab.crashedAt = now
+        if (current !== tab && state != null) {
+            if (tab.session.isOpen) tab.session.close()
+            tab.sleeping = state
+            tab.page = null
+            ui?.onTabsChanged()
+            return
+        }
         if (!tab.session.isOpen) tab.session.open(app.runtime)
-        if (tab.url.isNotBlank()) tab.session.loadUri(tab.url)
+        if (again) {
+            ui?.toast("This page keeps crashing. Reload to try again.")
+        } else if (state != null) {
+            tab.session.restoreState(state)
+        } else if (tab.url.isNotBlank()) {
+            tab.session.loadUri(tab.url)
+        }
         if (current === tab) ui?.showTab(tab)
+    }
+
+    /** A new window's tab: shown once GeckoView has opened its session (or, if
+     * it never does, opened here with the new tab page). */
+    private fun showWhenOpen(tab: Tab, tries: Int = 40) {
+        main.postDelayed({
+            when {
+                tab !in tabs -> Unit
+                tab.session.isOpen -> select(tab)
+                tries > 0 -> showWhenOpen(tab, tries - 1)
+                else -> {
+                    tab.session.open(app.runtime)
+                    home(tab)
+                    select(tab)
+                }
+            }
+        }, 25)
     }
 
     // ── Messages from Derp's pages ─────────────────────────────────────────
@@ -733,6 +787,10 @@ class Browser(val app: DerpApp) {
     companion object {
         /** Memory Saver puts tabs to sleep after half an hour unseen. */
         private const val IDLE = 30 * 60 * 1000L
+        /** A tab that crashes again this soon isn't reloaded again. */
+        private const val CRASH_AGAIN = 15_000L
+        /** An IPv4 address, or an IPv6 one in brackets, maybe with a port and path. */
+        private val IP = Regex("^((\\d{1,3}\\.){3}\\d{1,3}|\\[[0-9a-fA-F:.]+\\])(:\\d+)?(/.*)?$")
         val WEB_SCHEMES = setOf("http", "https", "about", "data", "blob", "file", "moz-extension", "resource", "javascript", "view-source")
     }
 }

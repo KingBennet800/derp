@@ -432,7 +432,8 @@
 #nav-bar::after {
   content: "";
   position: absolute;
-  inset-inline-start: 0;
+  /* Physical, like the sweep's translateX, so right-to-left windows light it all. */
+  left: 0;
   bottom: 0;
   width: 35%;
   height: 2px;

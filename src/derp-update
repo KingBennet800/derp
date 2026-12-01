@@ -34,7 +34,8 @@ mkdir -p "$DERP_HOME"
 # One run at a time (mkdir is atomic; a lock older than 2 hours is stale).
 lock=$DERP_HOME/.update.lock.d
 if ! mkdir "$lock" 2>/dev/null; then
-  [[ -n $(find "$lock" -maxdepth 0 -mmin +120 2>/dev/null) ]] || exit 0
+  # (75: busy, so Settings says an update is under way rather than "up to date".)
+  [[ -n $(find "$lock" -maxdepth 0 -mmin +120 2>/dev/null) ]] || exit 75
   rm -rf "$lock" && mkdir "$lock"
 fi
 trap 'rm -rf "$lock" "${work:-}"' EXIT
@@ -60,7 +61,7 @@ fi
 installed=$(cat "$DERP_HOME/VERSION" 2>/dev/null || echo 0)
 if [[ $tag ]] && version_newer "$tag" "$installed"; then
   log "updating Derp $installed -> $tag"
-  if curl -fsSL "$releases/download/v$tag/$tarball" -o "$work/$tarball" &&
+  if curl -fsSL "${PATIENCE[@]}" "$releases/download/v$tag/$tarball" -o "$work/$tarball" &&
     (cd "$work" && grep " $tarball\$" SHA256SUMS >expected &&
       if command -v sha256sum >/dev/null; then sha256sum -c --quiet expected; else shasum -a 256 -c expected >/dev/null; fi); then
     tar -xzf "$work/$tarball" -C "$work"
@@ -83,7 +84,11 @@ rm -rf "$work"
 latest=$(latest_firefox_version || true)
 current=$(engine_version "$DERP_ENGINE")
 staged_dir=$([[ $PLATFORM == macos ]] && echo "$DERP_STAGED/Contents/Resources" || echo "$DERP_STAGED")
-staged=$(engine_version "$staged_dir")
+# (A staged engine counts once it's marked ready; one stopped partway doesn't.)
+staged=
+if [[ -e $DERP_STAGED/.derp-ready || -e $DERP_STAGED/Contents/.derp-ready ]]; then
+  staged=$(engine_version "$staged_dir")
+fi
 if [[ $latest ]]; then
   touch "$CHECKED"
   if [[ -z $current ]] || { version_newer "$latest" "$current" && [[ $staged != "$latest" ]]; }; then

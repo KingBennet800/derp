@@ -32,7 +32,13 @@ class Permissions(private val browser: Browser) : PermissionDelegate {
             PermissionDelegate.PERMISSION_STORAGE_ACCESS -> "use its cookies here"
             else -> return deny
         }
-        return ask(siteName(perm.uri), what)?.let { result ->
+        // Storage access: the site asking is the one embedded in the page, wanting its own cookies there.
+        val asking = if (perm.permission == PermissionDelegate.PERMISSION_STORAGE_ACCESS) {
+            siteName(perm.thirdPartyOrigin ?: perm.uri) to "use its cookies on ${siteName(perm.uri)}"
+        } else {
+            siteName(perm.uri) to what
+        }
+        return ask(asking.first, asking.second)?.let { result ->
             result.map { yes -> if (yes == true) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY }
         } ?: deny
     }

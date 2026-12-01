@@ -60,9 +60,12 @@ class Pairing(private val app: DerpApp) {
 
     // ── When to sync ───────────────────────────────────────────────────────
 
-    /** Derp came to the screen: sync soon, then every ten minutes while it's there. */
+    /** Derp came to the screen: sync soon, then every ten minutes while it's there.
+     * (Back after a moment away, the ten minutes carry on from the last sync.) */
     fun resumed() {
-        if (paired && System.currentTimeMillis() - summary.optLong("syncedAt") > 60_000) syncSoon(2000)
+        if (!paired) return
+        val since = System.currentTimeMillis() - summary.optLong("syncedAt")
+        syncSoon(if (since > 60_000) 2000L else maxOf(2000L, EVERY - since))
     }
 
     /** Derp left the screen: send your open tabs, and stop syncing on a timer. */

@@ -203,7 +203,14 @@ jobs:
             -sdk iphoneos -destination generic/platform=iOS -derivedDataPath "$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$(cat VERSION)" CURRENT_PROJECT_VERSION="$(cat VERSION)" \
-            | grep -E '^(\*\*|.*error:)' || true
+            >"$RUNNER_TEMP/build.log" 2>&1 || status=$?
+          grep -E '^(\*\*|.*error:)' "$RUNNER_TEMP/build.log" || true
+          # (A build that fails after linking still leaves a Derp binary behind.)
+          if [ "${status:-0}" != 0 ]; then
+            tail -n 80 "$RUNNER_TEMP/build.log"
+            echo "::error::xcodebuild failed ($status)"
+            exit 1
+          fi
           app="$RUNNER_TEMP/build/Build/Products/Release-iphoneos/Derp.app"
           test -x "$app/Derp"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"

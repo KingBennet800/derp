@@ -66,12 +66,22 @@ export const DerpFeatures = {
     SETTINGS_FILES.forEach(derpURL);
     const onStartup = () => {
       Services.obs.removeObserver(onStartup, "final-ui-startup");
-      for (const feature of [Strings, WebApps, MemorySaver, Dork, Duck, Fun, Pet, Stickers, WhatsNew, Doodle, Pair, SettingsSection, Layout]) {
+      const failed = [];
+      const features = { Strings, WebApps, MemorySaver, Dork, Duck, Fun, Pet, Stickers, WhatsNew, Doodle, Pair, SettingsSection, Layout };
+      for (const [name, feature] of Object.entries(features)) {
         try {
           feature.init();
         } catch (e) {
-          console.error("Derp feature failed to start:", e);
+          failed.push(name);
+          console.error("Derp feature failed to start:", name, e);
         }
+      }
+      // Which didn't start, where tests/verify.py can read it (Firefox doesn't
+      // print its console everywhere, Windows least of all).
+      if (failed.length) {
+        Services.prefs.setStringPref("derp.features.failed", failed.join(","));
+      } else {
+        Services.prefs.clearUserPref("derp.features.failed");
       }
     };
     Services.obs.addObserver(onStartup, "final-ui-startup");

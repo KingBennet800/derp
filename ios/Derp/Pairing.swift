@@ -406,9 +406,10 @@ final class Pairing {
         return changes
     }
 
-    /// Deletions are remembered for 90 days, so the other devices hear of them.
+    /// Deletions are remembered for 150 days, so the other devices hear of them:
+    /// longer than the relay keeps a quiet device's slot (120 days), so an old snapshot can't bring back what you deleted.
     private func forgetOld(_ ledger: inout [String: Any]) {
-        let old = now() - 90 * Pairing.day
+        let old = now() - 150 * Pairing.day
         for list in ["bookmarks", "logins"] {
             var entries = ledger[list] as? [String: [String: Any]] ?? [:]
             entries = entries.filter { !($0.value["gone"] as? Bool == true && at($0.value["at"]) < old) }

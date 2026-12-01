@@ -30,7 +30,9 @@ export const RELAY_PREF = "derp.pair.relay";
 const RELAY = "https://bennettholland.com/derp-relay.php";
 const LINK = "https://kingbennet800.github.io/derp/pair/#";
 const DAY = 24 * 60 * 60 * 1000;
-const FORGET_GONE = 90 * DAY;
+// Deletions are remembered longer than the relay keeps a quiet device's slot
+// (120 days), so an old snapshot can't bring back what you deleted.
+const FORGET_GONE = 150 * DAY;
 const EVERY = 10 * 60 * 1000;
 const TABS = 50;
 const MAX_TEXT = 4096;
@@ -68,6 +70,9 @@ async function keysFor(secret) {
     hash: await crypto.subtle.importKey("raw", await bits("derp pair hash"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
   };
 }
+
+// (For tests/desktop_pairing.py, which checks it against tests/pairing.py.)
+export { keysFor };
 
 export const DerpPair = {
   cssURL: null,

@@ -441,7 +441,8 @@ class Pairing(private val app: DerpApp) {
         private const val TABS = 50
         private const val MAX_TEXT = 4096
         private const val DAY = 24 * 60 * 60 * 1000L
-        private const val FORGET_GONE = 90 * DAY
+        /** Deletions are remembered longer than the relay keeps a quiet device's slot (120 days), so an old snapshot can't bring back what you deleted. */
+        private const val FORGET_GONE = 150 * DAY
         private const val EVERY = 10 * 60 * 1000L
         private val HEX32 = Regex("^[0-9a-f]{32}$")
         private val LOCAL_RELAY = Regex("^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?/")

@@ -12,6 +12,14 @@
 # Everything lives in your home folder; nothing needs root.
 set -euo pipefail
 
+# Derp installs for your account (in your home folder): as root it would end
+# up root's, or leave files your own updates can't change. (DERP_ALLOW_ROOT=1
+# where root is the only account, a container say.)
+if [[ ${EUID:-$(id -u)} -eq 0 && -z ${DERP_ALLOW_ROOT:-} ]]; then
+  echo "derp: run the installer without sudo; Derp installs for your account" >&2
+  exit 1
+fi
+
 SRC=
 if [[ -f ${BASH_SOURCE[0]:-} ]]; then SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fi
 
@@ -85,7 +93,8 @@ if [[ $PLATFORM == linux ]]; then
   bin=$HOME/.local/bin apps=$HOME/.local/share/applications icons=$HOME/.local/share/icons/hicolor
   mkdir -p "$bin" "$apps"
   install -m 755 "$SRC/src/derp" "$bin/derp"
-  sed "s|@BIN@|$bin|g" "$SRC/src/derp.desktop" >"$apps/derp.desktop"
+  # (The path's quoted in the file, for a home with a space in it; escaped here for sed.)
+  sed "s|@BIN@|$(printf '%s' "$bin" | sed 's/[|&\\]/\\&/g')|g" "$SRC/src/derp.desktop" >"$apps/derp.desktop"
   for size in 16 22 24 32 48 64 128 256 512; do
     install -Dm644 "$SRC/brand/build/icons/derp-$size.png" "$icons/${size}x$size/apps/derp.png"
   done

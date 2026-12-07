@@ -92,6 +92,11 @@ export const DerpUpdates = {
         output += chunk;
       }
       const { exitCode } = await run.wait();
+      // Another run (the scheduled one, say) is under way.
+      if (exitCode === 75) {
+        this.set("busy", { installed: before });
+        return;
+      }
       if (exitCode !== 0) {
         throw new Error(`updater exited with ${exitCode}: ${output.trim().split("\n").pop() || ""}`);
       }

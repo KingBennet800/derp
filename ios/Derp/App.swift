@@ -90,12 +90,18 @@ final class DerpApp {
     }
 
     /// derp:// links, and web addresses from other apps (or from LiveContainer,
-    /// which hands Derp links shared to it).
-    func open(_ url: URL, in window: BrowserViewController? = nil) {
+    /// which hands Derp links shared to it). [tab]: a link you tapped on a web
+    /// page there, which keeps to its kind of tab (private or not).
+    func open(_ url: URL, in window: BrowserViewController? = nil, from tab: Tab? = nil) {
         guard let window = window ?? front else { return }
         let text = url.absoluteString
-        if text.hasPrefix(Pairing.link) { return window.confirmPair(text) }
-        if Address.isWeb(text) { return window.openTab(url, private: false, background: false) }
+        let isPrivate = tab?.isPrivate ?? false
+        if text.hasPrefix(Pairing.link) {
+            // Pairing codes come from your computer (the camera, another app), never a web page.
+            if tab == nil { window.confirmPair(text) }
+            return
+        }
+        if Address.isWeb(text) { return window.openTab(url, private: isPrivate, background: false) }
         guard url.scheme == "derp" else { return }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func item(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -105,9 +111,13 @@ final class DerpApp {
                 open(target, in: window)
             }
         case "search":
-            window.browser.newTab(Address.toURL(item("q") ?? "", dark: window.dark))
+            // A search or a web address, never one of Derp's own pages.
+            let q = item("q") ?? ""
+            let target = Address.toURL(q, dark: window.dark)
+            window.browser.newTab(Address.isWeb(target) ? target : Engine.current.search(Address.encode(q), doodle: .current, dark: window.dark),
+                                  private: isPrivate)
         case "new-tab":
-            window.browser.newTab(nil)
+            window.browser.newTab(nil, private: isPrivate)
         case "private-tab":
             window.browser.newTab(nil, private: true)
         default:
@@ -211,6 +221,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let shortcut = options.shortcutItem { DispatchQueue.main.async { self.perform(shortcut) } }
         NSLog("Derp: window ready with %d tab(s)", controller.browser.tabs.count)
+    }
+
+    /// A window closed (or iOS let it go): its private tabs go with it, and
+    /// with the last private tab, the private session's cookies and data.
+    func sceneDidDisconnect(_ scene: UIScene) {
+        let leaving = controller?.browser
+        controller = nil
+        window = nil
+        let app = DerpApp.shared
+        if !app.browsers.filter({ $0 !== leaving }).flatMap(\.tabs).contains(where: \.isPrivate) { app.forgetPrivate() }
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {

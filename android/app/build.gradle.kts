@@ -21,7 +21,9 @@ android {
         applicationId = "io.github.kingbennet800.derp"
         minSdk = 26
         targetSdk = 36
-        versionCode = major * 10000 + minor * 100 + patch
+        // Room for 999 patch releases (the weekly engine updates add up): 2.3.1 was 20301,
+        // so the codes only go up from here.
+        versionCode = major * 1_000_000 + minor * 1000 + patch
         versionName = derpVersion
     }
 

@@ -30,7 +30,8 @@ function Get-DerpArch {
 }
 
 function Save-Url([string]$Url, [string]$Path) {
-    Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -Headers $Headers
+    # (Gives up on a server that doesn't answer, rather than waiting forever.)
+    Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -Headers $Headers -TimeoutSec 60
 }
 
 function Test-NewerVersion([string]$A, [string]$B) {

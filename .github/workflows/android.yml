@@ -39,7 +39,9 @@ on:
       - config/policies.json
       - tests/pairing.py
       - src/features/doodle-look/**
+      - site/build.py
       - brand/**
+      - VERSION
       - .github/workflows/android.yml
   workflow_dispatch:
   # The weekly engine update tests a new GeckoView with this before releasing.
@@ -47,6 +49,10 @@ on:
     inputs:
       geckoview:
         description: GeckoView version to build with, instead of android/geckoview-version.txt
+        type: string
+        default: ""
+      ref:
+        description: What to build (the last release's tag, say); empty for this run's commit
         type: string
         default: ""
 
@@ -62,6 +68,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -90,6 +98,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -121,6 +131,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/download-artifact@v4
         with:
           name: apks

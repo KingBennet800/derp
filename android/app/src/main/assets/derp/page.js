@@ -1,8 +1,9 @@
 "use strict";
 // Runs in every web page you open (Derp's built-in extension), apart from the
 // page's own scripts: it tells Derp whether the page reads well as an article
-// (Reader view) and which icon the site has (Add to home screen), and hands
-// Derp the page when you open Reader view.
+// (Reader view) and which icon the site has (Add to home screen), hands Derp
+// the page when you open Reader view, and is the host for page memory
+// (memory.js, which keeps its notes in Derp) and Calm this page (calm.js).
 (() => {
   if (window !== window.top || !/^https?:$/.test(location.protocol)) return;
 
@@ -44,10 +45,32 @@
   }
 
   const port = browser.runtime.connectNative("derp");
+  const waiting = new Map();
+  let asked = 0;
+  /** Asks Derp something; the answer comes back on the port. */
+  const ask = message =>
+    new Promise(resolve => {
+      const id = ++asked;
+      waiting.set(id, resolve);
+      port.postMessage({ ...message, id });
+      setTimeout(() => waiting.delete(id) && resolve(null), 5000);
+    });
   port.onMessage.addListener(message => {
     if (message?.type === "reader") {
       port.postMessage({ type: "reader.page", url: location.href, html: document.documentElement.outerHTML });
+    } else if (message?.type === "memory.got") {
+      const done = waiting.get(message.id);
+      waiting.delete(message.id);
+      done?.(message.value ?? null);
+    } else if (message?.type === "calm") {
+      globalThis.derpCalm?.();
     }
   });
+  globalThis.derpMemoryHost = {
+    settings: ask({ type: "memory.settings" }),
+    get: key => ask({ type: "memory.get", key }),
+    set: async (key, value) => port.postMessage({ type: "memory.set", key, value }),
+    spot: spot => port.postMessage({ type: "memory.spot", url: location.href, spot }),
+  };
   port.postMessage({ type: "page", url: location.href, readable: readable(), icon: icon() });
 })();

@@ -104,7 +104,12 @@ class Pairing(private val app: DerpApp) {
         app.browser.tabs.filter { !it.private && isWeb(it.url) }
             .sortedByDescending { if (it === app.browser.current) Long.MAX_VALUE else it.seen }
             .take(TABS)
-            .forEach { list.put(JSONObject().put("url", it.url).put("title", it.title.take(300))) }
+            .forEach { tab ->
+                val entry = JSONObject().put("url", tab.url).put("title", tab.title.take(300))
+                // How far you'd read it (page memory): your other devices open it there.
+                readOf(tab.read)?.takeIf { tab.readUrl == tab.url }?.let { entry.put("read", it) }
+                list.put(entry)
+            }
         return list
     }
 
@@ -184,7 +189,9 @@ class Pairing(private val app: DerpApp) {
                         for (i in 0 until minOf(list.length(), TABS)) {
                             val tab = list.optJSONObject(i) ?: continue
                             if (isWeb(tab.optString("url"))) {
-                                theirTabs.put(JSONObject().put("url", tab.optString("url")).put("title", tab.optString("title").take(300)))
+                                val entry = JSONObject().put("url", tab.optString("url")).put("title", tab.optString("title").take(300))
+                                readOf(tab.optJSONObject("read"))?.let { entry.put("read", it) }
+                                theirTabs.put(entry)
                             }
                         }
                     }
@@ -448,6 +455,15 @@ class Pairing(private val app: DerpApp) {
         private val LOCAL_RELAY = Regex("^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?/")
 
         fun isWeb(url: String) = url.length <= MAX_TEXT && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(url)
+
+        /** How far you'd read a page ({ f: 0–1, t: the first words where you were }), or null. */
+        fun readOf(read: JSONObject?): JSONObject? {
+            read ?: return null
+            val f = read.optDouble("f", -1.0)
+            val t = read.optString("t")
+            if (f.isNaN() || f < 0 || f > 1 || t.length > 120) return null
+            return JSONObject().put("f", Math.round(f * 1000) / 1000.0).put("t", t)
+        }
 
         private fun originOf(url: String): String? = runCatching {
             val uri = URI(url)

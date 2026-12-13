@@ -1130,6 +1130,7 @@ class MainActivity : Activity() {
         item("Reader view", enabled = browser.canRead(tab)) { browser.openReader(tab) }
         item("Add to home screen", enabled = browser.isWebPage(tab)) { addToHome(tab) }
         item("Screenshot with stickers", enabled = browser.isWebPage(tab)) { screenshotStickers(tab) }
+        item("Calm this page", enabled = browser.isWebPage(tab)) { calm(tab) }
         item("Desktop site", if (tab.desktop) "On" else "Off") { browser.toggleDesktop(tab) }
         item("Your dork") { browser.openDork() }
         divider()
@@ -1142,6 +1143,7 @@ class MainActivity : Activity() {
         item("Search engine", browser.engineLabel) { pickEngine() }
         item("Look", Look.of(this).label) { pickLook() }
         item("Ad blocker", blockerState()) { adBlocker() }
+        item("Page memory", if (app.memory.enabled) "On" else "Off") { pageMemory() }
         item("Memory Saver", if (browser.memorySaver) "On" else "Off") { memorySaver() }
         item("Just for fun", Gag.values().count { it.on(this) }.let { if (it == 0) "Off" else "$it on" }) { justForFun() }
         item("Clear browsing data") { confirmClear() }
@@ -1336,6 +1338,23 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Calm this page (calm.js): nothing moves, plays or follows you; again, and it's as it was. */
+    private fun calm(tab: Tab) {
+        val page = tab.page ?: return Toast.makeText(this, "This page can't be calmed yet; try again once it's loaded", Toast.LENGTH_SHORT).show()
+        page.postMessage(JSONObject().put("type", "calm"))
+    }
+
+    /** Page memory: what's new since you last looked, and picking up where you left off. */
+    private fun pageMemory() {
+        val on = !app.memory.enabled
+        app.memory.enabled = on
+        Toast.makeText(
+            this,
+            if (on) "Page memory on: Derp shows what's new since you last looked, and offers to pick up where you left off" else "Page memory off",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
     private fun memorySaver() {
         val on = !browser.memorySaver
         browser.memorySaver = on
@@ -1411,6 +1430,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Clear") { _, _ ->
                 app.runtime.storageController.clearData(StorageController.ClearFlags.ALL)
                 app.library.clearHistory()
+                app.memory.clear()
                 Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)

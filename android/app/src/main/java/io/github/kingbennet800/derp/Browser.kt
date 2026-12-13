@@ -49,6 +49,11 @@ class Tab(val private: Boolean) {
 
     /** When its page last crashed (one that keeps crashing isn't reloaded again and again). */
     var crashedAt = 0L
+
+    /** How far you'd read its page ({ f: 0–1, t: the first words there }, from page
+     * memory), and which page that was: your other devices open it there. */
+    var read: JSONObject? = null
+    var readUrl = ""
 }
 
 // Doodle's DuckDuckGo settings: links and addresses in Derp's colors, light
@@ -689,6 +694,23 @@ class Browser(val app: DerpApp) {
                             val base = pagesBase ?: return
                             tab.reading = JSONObject().put("url", msg.optString("url")).put("html", msg.optString("html"))
                             load(tab, base + "reader.html")
+                        }
+                        // Page memory (memory.js): never for private tabs.
+                        "memory.settings" -> port.postMessage(
+                            JSONObject().put("type", "memory.got").put("id", msg.optInt("id"))
+                                .put("value", JSONObject().put("memory", app.memory.enabled && !tab.private)),
+                        )
+                        "memory.get" -> if (!tab.private) {
+                            app.memory.get(msg.optString("key")) { record ->
+                                port.postMessage(JSONObject().put("type", "memory.got").put("id", msg.optInt("id")).put("value", record))
+                            }
+                        }
+                        "memory.set" -> if (!tab.private && app.memory.enabled) {
+                            msg.optJSONObject("value")?.let { app.memory.set(msg.optString("key"), it) }
+                        }
+                        "memory.spot" -> if (!tab.private) {
+                            tab.read = msg.optJSONObject("spot")
+                            tab.readUrl = msg.optString("url")
                         }
                     }
                 }

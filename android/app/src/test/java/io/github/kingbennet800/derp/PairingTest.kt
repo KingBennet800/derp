@@ -1,5 +1,6 @@
 package io.github.kingbennet800.derp
 
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,5 +51,17 @@ class PairingTest {
         assertEquals(plain, Pairing.unseal(keys, device, sealed))
         // A slot is tied to its device: under another device's name it won't open.
         assertTrue(runCatching { Pairing.unseal(keys, "ffeeddccbbaa99887766554433221100", sealed) }.isFailure)
+    }
+
+    @Test
+    fun readingSpots() {
+        // How far you'd read a tab (page memory) travels with it, checked on the way in.
+        val read = Pairing.readOf(JSONObject().put("f", 0.62345).put("t", "Ducks sleep with one eye open"))!!
+        assertEquals(0.623, read.getDouble("f"), 0.0)
+        assertEquals("Ducks sleep with one eye open", read.getString("t"))
+        assertNull(Pairing.readOf(JSONObject().put("f", 1.5).put("t", "x")))
+        assertNull(Pairing.readOf(JSONObject().put("t", "no spot")))
+        assertNull(Pairing.readOf(JSONObject().put("f", 0.5).put("t", "x".repeat(121))))
+        assertNull(Pairing.readOf(null))
     }
 }

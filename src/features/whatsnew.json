@@ -26,6 +26,20 @@
         "desktop": "Right-click a page, or Alt+Shift+C",
         "android": "⋮ → Calm this page",
         "ios": "⋯ → Calm this page"
+      },
+      {
+        "icon": "🫠",
+        "title": "Dorks in 3-D",
+        "text": "Your dork is round now, like clay: lit from above, with glossy eyes, soft shadows and a head that floats.",
+        "desktop": "Click your dork, top right",
+        "android": "⋮ → Your dork",
+        "ios": "⋯ → Your dork"
+      },
+      {
+        "icon": "📷",
+        "title": "Scan to pair on Android",
+        "text": "Derp for Android scans your computer’s pairing code itself: Your devices → Scan the code.",
+        "android": "⋮ → Your devices"
       }
     ]
   },

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 2,
+  "name": "Derp’s page memory",
+  "version": "2.4.0",
+  "description": "What’s new on a page since you last looked, picking up where you left off, and Calm this page. Part of Derp.",
+  "browser_specific_settings": {
+    "gecko": { "id": "page-memory@kingbennet800.github.io" }
+  },
+  "permissions": ["storage", "menus"],
+  "background": { "scripts": ["background.js"] },
+  "experiment_apis": {
+    "derp": {
+      "schema": "schema.json",
+      "parent": { "scopes": ["addon_parent"], "script": "api.js", "paths": [["derp"]] }
+    }
+  },
+  "commands": {
+    "calm": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "Calm this page"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["desktop.js", "memory.js", "calm.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

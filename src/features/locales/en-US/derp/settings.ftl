@@ -49,6 +49,12 @@ derp-doodle-results-google =
     .label = Google
 derp-doodle-results-duckduckgo =
     .label = DuckDuckGo
+derp-page-memory-group =
+    .label = Page memory
+    .description = Derp remembers pages for you, on this computer only: what was on them (a short hash of each paragraph, never the text) and how far you’d read. Clearing your history clears it too. Calm this page (right-click a page, or Alt+Shift+C) holds a page still: no animations, autoplay or bars that follow you.
+derp-page-memory =
+    .label = Show what’s new since you last looked, and offer to pick up where you left off
+
 derp-memory-saver-group =
     .label = Memory Saver
     .description = Unload tabs you haven’t used for a while to free up memory. Pinned tabs, tabs playing sound, picture-in-picture, calls and pages with unsaved changes stay loaded. Unloaded tabs look faded and reload when you open them.

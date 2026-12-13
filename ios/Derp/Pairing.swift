@@ -186,7 +186,20 @@ final class Pairing {
             .filter { !$0.isPrivate && Pairing.isWeb($0.url) }
             .sorted { $0.seen > $1.seen }
             .prefix(Pairing.tabsMax)
-            .map { ["url": $0.url, "title": String($0.title.prefix(300))] }
+            .map { tab in
+                var entry: [String: Any] = ["url": tab.url, "title": String(tab.title.prefix(300))]
+                // How far you'd read it (page memory): your other devices open it there.
+                if tab.readURL == tab.url, let read = tab.read { entry["read"] = read }
+                return entry
+            }
+    }
+
+    /// How far you'd read a page ({ f: 0–1, t: the first words where you were }), or nil.
+    static func readOf(_ value: Any?) -> [String: Any]? {
+        guard let read = value as? [String: Any], let f = (read["f"] as? NSNumber)?.doubleValue, f >= 0, f <= 1 else { return nil }
+        let t = read["t"] as? String ?? ""
+        guard t.count <= 120 else { return nil }
+        return ["f": (f * 1000).rounded() / 1000, "t": t]
     }
 
     // ── Pairing and leaving ────────────────────────────────────────────────
@@ -281,7 +294,9 @@ final class Pairing {
                           let snapshot = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { continue }
                     let theirTabs: [[String: Any]] = (snapshot["tabs"] as? [[String: Any]] ?? []).prefix(Pairing.tabsMax).compactMap { tab in
                         guard let url = tab["url"] as? String, Pairing.isWeb(url) else { return nil }
-                        return ["url": url, "title": String((tab["title"] as? String ?? "").prefix(300))]
+                        var entry: [String: Any] = ["url": url, "title": String((tab["title"] as? String ?? "").prefix(300))]
+                        if let read = Pairing.readOf(tab["read"]) { entry["read"] = read }
+                        return entry
                     }
                     let kind = snapshot["kind"] as? String ?? ""
                     let device_: [String: Any] = [

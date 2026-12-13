@@ -9,8 +9,8 @@ derp-devices-making = Making a pairing code…
 derp-devices-qr =
     .aria-label = Pairing code. Point your phone’s camera at it.
 derp-devices-step-install = Get Derp on your phone or tablet (Android, iPhone or iPad).
-derp-devices-step-scan = Point your phone’s camera at this code. On an iPhone or iPad, scan it in Derp: ⋯ › Your devices › Scan the code.
-derp-devices-step-open = Open the link in Derp, and tap Pair.
+derp-devices-step-scan = Scan this code in Derp on your phone: ⋮ or ⋯ → Your devices → Scan the code (or point its camera app at it).
+derp-devices-step-open = Tap Pair.
 derp-devices-waiting = Waiting for your phone…
 derp-devices-cancel = Done
 # $name: the device that just paired, like "Derp on a Pixel 8"

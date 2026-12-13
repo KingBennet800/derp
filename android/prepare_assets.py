@@ -59,6 +59,10 @@ def main(out):
     # Doodle's look on its results pages (Google's and DuckDuckGo's): desktop Derp's content scripts and styles.
     for name in ("doodle-page.js", "doodle-page.css", "doodle-ddg.js", "doodle-ddg.css"):
         shutil.copyfile(ROOT / "src/features/doodle-look" / name, assets / name)
+    # Page memory (what's new since you last looked, where you left off) and
+    # Calm this page: desktop Derp's scripts, in every web page (page.js is their host).
+    for name in ("memory.js", "calm.js"):
+        shutil.copyfile(ROOT / "src/features/page-memory" / name, assets / name)
     # The wordmark in desktop Derp's new tab colors, for light and dark.
     for scheme, color in (("light", "#1f2328"), ("dark", "#e8eaed")):
         (assets / f"wordmark-{scheme}.svg").write_text(

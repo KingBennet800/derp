@@ -44,6 +44,7 @@ Preferences.addSetting({
   pref: "derp.doodle.results",
   get: source => (source === "duckduckgo" ? "duckduckgo" : "google"),
 });
+Preferences.addSetting({ id: "derpPageMemory", pref: "derp.memory.enabled" });
 Preferences.addSetting({ id: "derpMemorySaver", pref: "derp.memorySaver.enabled" });
 Preferences.addSetting({
   id: "derpMemorySaverMinutes",
@@ -238,6 +239,12 @@ SettingGroupManager.registerGroups({
         ],
       },
     ],
+  },
+  derpPageMemory: {
+    l10nId: "derp-page-memory-group",
+    headingLevel: 2,
+    iconSrc: "chrome://browser/skin/history.svg",
+    items: [{ id: "derpPageMemory", l10nId: "derp-page-memory" }],
   },
   derpMemorySaver: {
     l10nId: "derp-memory-saver-group",

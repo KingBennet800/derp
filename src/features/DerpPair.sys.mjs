@@ -45,6 +45,19 @@ const fromB64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 const isText = (value, max = MAX_TEXT) => typeof value == "string" && value.length <= max;
 const isWeb = url => isText(url) && /^https?:\/\/[^\s]+$/i.test(url);
 const loginKey = l => `${l.origin}\n${l.realm || ""}\n${l.username}`;
+/** How far you'd read a page ({ f: 0–1, t: the first words where you were }), or null. */
+const readOf = read =>
+  read && typeof read.f == "number" && read.f >= 0 && read.f <= 1 && isText(read.t ?? "", 120)
+    ? { f: Math.round(read.f * 1000) / 1000, t: read.t ?? "" }
+    : null;
+/** A link to [url] that opens where you'd read to (a text fragment, #:~:text=…). */
+const atSpot = (url, read) => {
+  if (!read?.t || url.includes(":~:")) {
+    return url;
+  }
+  const [base, part = ""] = url.split("#");
+  return `${base}#${part}:~:text=${encodeURIComponent(read.t).replace(/-/g, "%2D")}`;
+};
 const originOf = url => {
   try {
     return new URL(url).origin;
@@ -88,6 +101,22 @@ export const DerpPair = {
   init({ cssURL, dork }) {
     this.cssURL = cssURL;
     this.dork = dork;
+    // Your spot in open tabs, from page memory (page-memory/api.js), for your devices.
+    this.spots = new Map();
+    Services.obs.addObserver((subject, topic, data) => {
+      try {
+        const { url, spot } = JSON.parse(data);
+        this.spots.delete(url);
+        const read = readOf(spot);
+        if (isWeb(url) && read) {
+          this.spots.set(url, read);
+          // (The most recent few hundred is plenty.)
+          if (this.spots.size > 300) {
+            this.spots.delete(this.spots.keys().next().value);
+          }
+        }
+      } catch {}
+    }, "derp-page-spot");
     this.load()
       .then(() => {
         if (this.paired) {
@@ -280,7 +309,7 @@ export const DerpPair = {
             tabs: (Array.isArray(snapshot.tabs) ? snapshot.tabs : [])
               .filter(t => isWeb(t?.url))
               .slice(0, TABS)
-              .map(t => ({ url: t.url, title: isText(t.title, 300) ? t.title : "" })),
+              .map(t => ({ url: t.url, title: isText(t.title, 300) ? t.title : "", read: readOf(t.read) })),
           };
           changes += await this.merge(snapshot, local);
         }
@@ -418,7 +447,11 @@ export const DerpPair = {
         }
       }
     }
-    return tabs.sort((a, b) => b.seen - a.seen).slice(0, TABS).map(({ url, title }) => ({ url, title }));
+    // (With how far you'd read, where page memory knows: your other devices open it there.)
+    return tabs
+      .sort((a, b) => b.seen - a.seen)
+      .slice(0, TABS)
+      .map(({ url, title }) => (this.spots?.has(url) ? { url, title, read: this.spots.get(url) } : { url, title }));
   },
 
   /** Your changes since the last sync go in the ledger, as of now. */
@@ -730,7 +763,7 @@ export const DerpPair = {
           el.setAttribute(k, v);
         }
       }
-      el.append(...children);
+      el.append(...children.filter(child => child != null));
       return el;
     };
     const root = view.querySelector(".derp-devices");
@@ -771,7 +804,12 @@ export const DerpPair = {
       }
       for (const [, device] of devices) {
         const tabs = device.tabs.map(tab =>
-          h("a", { class: "derp-devices-tab", href: tab.url, "data-action": "tab", "data-url": tab.url, title: tab.url }, tab.title || tab.url)
+          h(
+            "a",
+            { class: "derp-devices-tab", href: tab.url, "data-action": "tab", "data-url": atSpot(tab.url, tab.read), title: tab.url },
+            tab.title || tab.url,
+            tab.read ? h("span", { class: "derp-devices-read" }, ` · ${Math.round(tab.read.f * 100)}%`) : null
+          )
         );
         parts.push(
           h(

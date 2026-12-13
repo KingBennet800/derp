@@ -21,7 +21,7 @@ jobs:
       - name: shellcheck
         run: shellcheck -x install.sh uninstall.sh src/lib.sh src/derp src/derp-update
       - name: Python compiles
-        run: python3 -m py_compile src/derp-patch.py tests/verify.py tests/relay.py tests/desktop_pairing.py brand/make-assets.py site/build.py
+        run: python3 -m py_compile src/derp-patch.py tests/verify.py tests/relay.py tests/desktop_pairing.py tests/page_memory.py brand/make-assets.py site/build.py
       - name: Website builds
         run: python3 site/build.py
       - name: Workflows are valid (actionlint)
@@ -68,6 +68,9 @@ jobs:
         run: bash install.sh --ci
       - name: Verify
         run: python3 tests/verify.py --launch
+      - name: Page memory and Calm this page, in Derp
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tests/page_memory.py
       - name: Updater (self-update from the latest release)
         run: |
           if [ "$RUNNER_OS" = macOS ]; then home="$HOME/Library/Application Support/Derp"; else home=$HOME/.local/share/derp; fi
@@ -106,6 +109,15 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -CI
       - name: Install again (repair / re-brand path)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -CI
+      - name: Derp's own app ID (the taskbar and notifications show Derp, not Firefox)
+        run: |
+          $engine = "$env:LOCALAPPDATA\Derp\firefox"
+          $id = (Get-ItemProperty 'HKCU:\Software\Mozilla\Firefox\TaskBarIDs').$engine
+          if ($id -ne 'Derp.Browser') { throw "TaskBarIDs for $engine is '$id'" }
+          $programs = (New-Object -ComObject Shell.Application).Namespace([Environment]::GetFolderPath('Programs'))
+          $linkId = $programs.ParseName('Derp.lnk').ExtendedProperty('System.AppUserModel.ID')
+          if ($linkId -ne 'Derp.Browser') { throw "Derp.lnk's app ID is '$linkId'" }
+          Write-Host "Derp's windows and its shortcut share the app ID $id"
       - name: Verify
         run: python tests/verify.py --launch
       - name: Updater (self-update from the latest release)

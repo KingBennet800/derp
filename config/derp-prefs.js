@@ -59,6 +59,7 @@ pref("browser.startup.page", 3); // restore the previous session
 pref("browser.aboutwelcome.experimentsGate.enabled", false); // no first-run splash
 
 // ── Derp features (also in Settings → General → Derp) ────────────────────
+pref("derp.memory.enabled", true); // page memory: what's new since you last looked, and where you left off
 pref("derp.memorySaver.enabled", true); // unload tabs unused for…
 pref("derp.memorySaver.minutes", 30);
 pref("derp.duck.enabled", false); // Duck mode (Settings → Derp → Just for fun)
@@ -74,6 +75,7 @@ pref("derp.fun.rainbow", false); // Rainbow mode: a rainbow loading bar
 // Your devices: the relay paired Derps pass their encrypted snapshots through.
 pref("derp.pair.relay", "https://bennettholland.com/derp-relay.php");
 pref("browser.taskbarTabs.enabled", true); // web apps: install sites as apps
+pref("browser.privateWindowSeparation.enabled", false); // Windows: private windows under Derp's taskbar button, not Firefox's private one
 pref("image.jxl.enabled", true); // JPEG XL images
 
 // AI enhancements start blocked (Settings → AI controls to unblock); on-device

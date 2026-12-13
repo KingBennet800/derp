@@ -35,6 +35,11 @@ final class Tab {
     /// derp:// pages Derp itself is opening (web pages can't open them).
     var opening = Set<String>()
 
+    /// How far you'd read its page (page memory: f, 0–1, and t, the first
+    /// words there), and which page that was: your other devices open it there.
+    var read: [String: Any]?
+    var readURL = ""
+
     var observers: [NSKeyValueObservation] = []
 
     init(private isPrivate: Bool) {

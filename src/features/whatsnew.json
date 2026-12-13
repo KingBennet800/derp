@@ -1,5 +1,49 @@
 [
   {
+    "version": "2.4.0",
+    "title": "Derp remembers pages for you",
+    "items": [
+      {
+        "icon": "✨",
+        "title": "What’s new since you last looked",
+        "text": "Come back to a page and the parts that weren’t there last time glow softly, with a chip that takes you from one to the next. It all stays on this device.",
+        "desktop": "Settings → Derp → Page memory",
+        "android": "⋮ → Page memory",
+        "ios": "⋯ → Page memory"
+      },
+      {
+        "icon": "📖",
+        "title": "Pick up where you left off",
+        "text": "Long pages remember how far you read and offer to take you back. Your devices opens tabs from your other devices right where you were reading.",
+        "desktop": "Settings → Derp → Page memory",
+        "android": "⋮ → Page memory",
+        "ios": "⋯ → Page memory"
+      },
+      {
+        "icon": "🫧",
+        "title": "Calm this page",
+        "text": "One tap and a page holds still: no animations, autoplay or bars that follow you down. Tap again and it’s as it was.",
+        "desktop": "Right-click a page, or Alt+Shift+C",
+        "android": "⋮ → Calm this page",
+        "ios": "⋯ → Calm this page"
+      },
+      {
+        "icon": "🫠",
+        "title": "Dorks in 3-D",
+        "text": "Your dork is round now, like clay: lit from above, with glossy eyes, soft shadows and a head that floats.",
+        "desktop": "Click your dork, top right",
+        "android": "⋮ → Your dork",
+        "ios": "⋯ → Your dork"
+      },
+      {
+        "icon": "📷",
+        "title": "Scan to pair on Android",
+        "text": "Derp for Android scans your computer’s pairing code itself: Your devices → Scan the code.",
+        "android": "⋮ → Your devices"
+      }
+    ]
+  },
+  {
     "version": "2.3.0",
     "title": "Derp for iPhone and iPad",
     "items": [

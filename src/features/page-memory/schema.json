@@ -1,0 +1,18 @@
+[
+  {
+    "namespace": "derp",
+    "description": "Derp's side of page memory: its setting, your reading spot for your devices, and forgetting with your history.",
+    "functions": [
+      { "name": "settings", "type": "function", "async": true, "parameters": [] },
+      {
+        "name": "spot",
+        "type": "function",
+        "parameters": [
+          { "name": "url", "type": "string" },
+          { "name": "spot", "type": "any", "optional": true }
+        ]
+      }
+    ],
+    "events": [{ "name": "onForget", "type": "function", "parameters": [] }]
+  }
+]

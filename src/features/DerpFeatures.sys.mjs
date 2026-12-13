@@ -67,7 +67,7 @@ export const DerpFeatures = {
     const onStartup = () => {
       Services.obs.removeObserver(onStartup, "final-ui-startup");
       const failed = [];
-      const features = { Strings, WebApps, MemorySaver, Dork, Duck, Fun, Pet, Stickers, WhatsNew, Doodle, Pair, SettingsSection, Layout };
+      const features = { Strings, WebApps, MemorySaver, Dork, Duck, Fun, Pet, Stickers, WhatsNew, Doodle, PageMemory, Pair, SettingsSection, Layout };
       for (const [name, feature] of Object.entries(features)) {
         try {
           feature.init();
@@ -151,37 +151,54 @@ const Fun = {
   },
 };
 
+// Derp's built-in extensions (a folder in features/): web pages' processes
+// can't read Derp's files, but an extension's content script reaches them.
+// Each is installed again whenever its files change, and allowed in private
+// windows (where they do what they do there).
+async function installBuiltin({ id, folder, files, pref }) {
+  const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+  const { ExtensionPermissions } = ChromeUtils.importESModule("resource://gre/modules/ExtensionPermissions.sys.mjs");
+  const base = `resource://derp/${folder}/`;
+  const stamp = files.map(f => derpURL(`${folder}/${f}`).split("?v=")[1]).join(".");
+  const { version } = await (await fetch(base + "manifest.json")).json();
+  if (Services.prefs.getStringPref(pref, "") !== stamp) {
+    // Out with the old copy first: Firefox keeps an extension's manifest
+    // (what pages it runs on) cached by version, which may not have changed.
+    await (await AddonManager.getAddonByID(id))?.uninstall();
+    await AddonManager.installBuiltinAddon(base);
+    Services.prefs.setStringPref(pref, stamp);
+  } else {
+    await AddonManager.maybeInstallBuiltinAddon(id, version, base);
+  }
+  await ExtensionPermissions.add(id, { permissions: ["internal:privateBrowsingAllowed"], origins: [] });
+}
+
 // Doodle: its results from Google or DuckDuckGo, as you pick (DerpDoodle.sys.mjs),
-// in Doodle's look.
+// in Doodle's look (doodle-look/, on its result pages).
 const Doodle = {
   init() {
     const { DerpDoodle } = ChromeUtils.importESModule(derpURL("DerpDoodle.sys.mjs"));
     DerpDoodle.init({ cssURL: derpURL("doodle.css") });
-    this.installLook().catch(e => console.error("Doodle's look didn't install:", e));
+    installBuiltin({
+      id: "doodle-look@kingbennet800.github.io",
+      folder: "doodle-look",
+      files: ["manifest.json", "doodle-page.js", "doodle-page.css", "doodle-ddg.js", "doodle-ddg.css"],
+      pref: "derp.doodle.lookInstalled",
+    }).catch(e => console.error("Doodle's look didn't install:", e));
   },
-  // Doodle's look on its result pages is a tiny built-in extension
-  // (doodle-look/): web pages' processes can't read Derp's files, but an
-  // extension's content script reaches them. It's installed again whenever
-  // its files change, and allowed in private windows too.
-  LOOK: "doodle-look@kingbennet800.github.io",
-  LOOK_PREF: "derp.doodle.lookInstalled",
-  async installLook() {
-    const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-    const { ExtensionPermissions } = ChromeUtils.importESModule("resource://gre/modules/ExtensionPermissions.sys.mjs");
-    const base = "resource://derp/doodle-look/";
-    const files = ["manifest.json", "doodle-page.js", "doodle-page.css", "doodle-ddg.js", "doodle-ddg.css"];
-    const stamp = files.map(f => derpURL(`doodle-look/${f}`).split("?v=")[1]).join(".");
-    const { version } = await (await fetch(base + "manifest.json")).json();
-    if (Services.prefs.getStringPref(this.LOOK_PREF, "") !== stamp) {
-      // Out with the old copy first: Firefox keeps an extension's manifest
-      // (what pages it runs on) cached by version, which may not have changed.
-      await (await AddonManager.getAddonByID(this.LOOK))?.uninstall();
-      await AddonManager.installBuiltinAddon(base);
-      Services.prefs.setStringPref(this.LOOK_PREF, stamp);
-    } else {
-      await AddonManager.maybeInstallBuiltinAddon(this.LOOK, version, base);
-    }
-    await ExtensionPermissions.add(this.LOOK, { permissions: ["internal:privateBrowsingAllowed"], origins: [] });
+};
+
+// Page memory (page-memory/): what's new on a page since you last looked,
+// picking up where you left off (Settings → Derp → Page memory), and Calm this
+// page. Your spot in open tabs goes to Your devices (DerpPair).
+const PageMemory = {
+  init() {
+    installBuiltin({
+      id: "page-memory@kingbennet800.github.io",
+      folder: "page-memory",
+      files: ["manifest.json", "schema.json", "api.js", "background.js", "desktop.js", "memory.js", "calm.js"],
+      pref: "derp.memory.installed",
+    }).catch(e => console.error("Page memory didn't install:", e));
   },
 };
 

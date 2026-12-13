@@ -49,6 +49,11 @@ class Tab(val private: Boolean) {
 
     /** When its page last crashed (one that keeps crashing isn't reloaded again and again). */
     var crashedAt = 0L
+
+    /** How far you'd read its page ({ f: 0–1, t: the first words there }, from page
+     * memory), and which page that was: your other devices open it there. */
+    var read: JSONObject? = null
+    var readUrl = ""
 }
 
 // Doodle's DuckDuckGo settings: links and addresses in Derp's colors, light
@@ -690,6 +695,23 @@ class Browser(val app: DerpApp) {
                             tab.reading = JSONObject().put("url", msg.optString("url")).put("html", msg.optString("html"))
                             load(tab, base + "reader.html")
                         }
+                        // Page memory (memory.js): never for private tabs.
+                        "memory.settings" -> port.postMessage(
+                            JSONObject().put("type", "memory.got").put("id", msg.optInt("id"))
+                                .put("value", JSONObject().put("memory", app.memory.enabled && !tab.private)),
+                        )
+                        "memory.get" -> if (!tab.private) {
+                            app.memory.get(msg.optString("key")) { record ->
+                                port.postMessage(JSONObject().put("type", "memory.got").put("id", msg.optInt("id")).put("value", record))
+                            }
+                        }
+                        "memory.set" -> if (!tab.private && app.memory.enabled) {
+                            msg.optJSONObject("value")?.let { app.memory.set(msg.optString("key"), it) }
+                        }
+                        "memory.spot" -> if (!tab.private) {
+                            tab.read = msg.optJSONObject("spot")
+                            tab.readUrl = msg.optString("url")
+                        }
                     }
                 }
 
@@ -713,6 +735,9 @@ class Browser(val app: DerpApp) {
                     Pet(app).days?.let { reply.put("petDays", it) }
                     val (light, dark) = Look.of(app).accents
                     reply.put("accent", JSONArray().put(light).put(dark))
+                    // Your devices: Derp scans your computer's pairing code itself.
+                    val tablet = app.resources.configuration.smallestScreenWidthDp >= 600
+                    reply.put("scan", true).put("here", if (tablet) "this tablet" else "this phone")
                 }
                 "setDork" -> app.dork.save(msg.getJSONObject("dork"), msg.getString("svg"), msg.optString("sleepy").ifBlank { null })
                 "stickers.get" -> {
@@ -749,7 +774,7 @@ class Browser(val app: DerpApp) {
 
         /** Questions answered later: ones that need you (a file to pick, your screen lock). */
         private fun later(type: String, msg: JSONObject, tab: Tab?): GeckoResult<Any>? {
-            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "stickers.save")) return null
+            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save")) return null
             val result = GeckoResult<Any>()
             val ui = ui ?: return GeckoResult.fromValue(JSONObject().put("ok", false).toString())
             fun done(reply: JSONObject) = result.complete(reply.toString())
@@ -760,6 +785,7 @@ class Browser(val app: DerpApp) {
                 }
                 "devices.sync" -> app.pairing.syncNow { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "devices.leave" -> app.pairing.leave { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
+                "devices.scan" -> ui.scanPairingCode { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "import" -> ui.importFile(msg.optString("kind")) {
                     done(it)
                     app.pairing.changed()

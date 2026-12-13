@@ -60,6 +60,8 @@
   white-space: nowrap;
 }
 .derp-devices-tab:hover { background: var(--devices-hover); }
+/* How far you'd read it there (page memory): it opens at that spot. */
+.derp-devices-read { color: var(--text-color-deemphasized, GrayText); font-variant-numeric: tabular-nums; }
 
 .derp-devices-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .derp-devices-actions > button {

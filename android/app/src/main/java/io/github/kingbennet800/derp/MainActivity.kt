@@ -65,6 +65,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import com.caverock.androidsvg.SVG
+import com.google.zxing.integration.android.IntentIntegrator
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -1130,6 +1131,7 @@ class MainActivity : Activity() {
         item("Reader view", enabled = browser.canRead(tab)) { browser.openReader(tab) }
         item("Add to home screen", enabled = browser.isWebPage(tab)) { addToHome(tab) }
         item("Screenshot with stickers", enabled = browser.isWebPage(tab)) { screenshotStickers(tab) }
+        item("Calm this page", enabled = browser.isWebPage(tab)) { calm(tab) }
         item("Desktop site", if (tab.desktop) "On" else "Off") { browser.toggleDesktop(tab) }
         item("Your dork") { browser.openDork() }
         divider()
@@ -1142,6 +1144,7 @@ class MainActivity : Activity() {
         item("Search engine", browser.engineLabel) { pickEngine() }
         item("Look", Look.of(this).label) { pickLook() }
         item("Ad blocker", blockerState()) { adBlocker() }
+        item("Page memory", if (app.memory.enabled) "On" else "Off") { pageMemory() }
         item("Memory Saver", if (browser.memorySaver) "On" else "Off") { memorySaver() }
         item("Just for fun", Gag.values().count { it.on(this) }.let { if (it == 0) "Off" else "$it on" }) { justForFun() }
         item("Clear browsing data") { confirmClear() }
@@ -1336,6 +1339,23 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Calm this page (calm.js): nothing moves, plays or follows you; again, and it's as it was. */
+    private fun calm(tab: Tab) {
+        val page = tab.page ?: return Toast.makeText(this, "This page can't be calmed yet; try again once it's loaded", Toast.LENGTH_SHORT).show()
+        page.postMessage(JSONObject().put("type", "calm"))
+    }
+
+    /** Page memory: what's new since you last looked, and picking up where you left off. */
+    private fun pageMemory() {
+        val on = !app.memory.enabled
+        app.memory.enabled = on
+        Toast.makeText(
+            this,
+            if (on) "Page memory on: Derp shows what's new since you last looked, and offers to pick up where you left off" else "Page memory off",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
     private fun memorySaver() {
         val on = !browser.memorySaver
         browser.memorySaver = on
@@ -1411,6 +1431,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Clear") { _, _ ->
                 app.runtime.storageController.clearData(StorageController.ClearFlags.ALL)
                 app.library.clearHistory()
+                app.memory.clear()
                 Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -1808,7 +1829,22 @@ class MainActivity : Activity() {
     }
 
     /** A pairing link tapped on a web page: pairing codes come from your computer. */
-    fun pairFromComputer() = toast("To pair, scan the code your computer shows with your camera")
+    fun pairFromComputer() = toast("To pair, scan the code your computer shows: ⋮ → Your devices → Scan the code")
+
+    private var scanDone: (() -> Unit)? = null
+
+    /** Your devices → Scan the code: the camera reads your computer's pairing
+     * code (ZXing's scanner), and Derp asks before it pairs. */
+    fun scanPairingCode(done: () -> Unit) {
+        scanDone?.invoke()
+        scanDone = done
+        IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setPrompt("Point at the pairing code on your computer")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .initiateScan()
+    }
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
@@ -1879,6 +1915,17 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IntentIntegrator.REQUEST_CODE) {
+            val code = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
+            when {
+                code == null -> Unit // (you went back)
+                code.startsWith(Pairing.LINK) -> confirmPair(code)
+                else -> toast("That isn't a pairing code from Derp. On your computer: Settings → You and your dork → Pair a phone")
+            }
+            scanDone?.invoke()
+            scanDone = null
+            return
+        }
         when (requestCode) {
             REQUEST_FILES -> {
                 filesCallback?.invoke(resultCode, data)

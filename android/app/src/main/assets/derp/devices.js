@@ -9,6 +9,13 @@ const sync = document.getElementById("sync");
 /** What this device is called in the page's words. */
 let here = "this phone";
 
+/** A link that opens where you'd read to on that device (a text fragment, #:~:text=…). */
+function atSpot(url, read) {
+  if (!read?.t || url === "#" || url.includes(":~:")) return url;
+  const [base, part = ""] = url.split("#");
+  return `${base}#${part}:~:text=${encodeURIComponent(read.t).replace(/-/g, "%2D")}`;
+}
+
 function ago(at) {
   const minutes = Math.round((Date.now() - at) / 60000);
   if (!at) return "not yet";
@@ -47,11 +54,12 @@ function show(state) {
                   {},
                   el(
                     "a",
-                    { className: "lib-main", href: webURL(tab.url) },
+                    { className: "lib-main", href: atSpot(webURL(tab.url), tab.read) },
                     siteTile(tab.url, tab.title),
                     el("span", { className: "lib-text" },
                       el("span", { className: "lib-title", textContent: tab.title || hostOf(tab.url) }),
-                      el("span", { className: "lib-sub", textContent: hostOf(tab.url) }))
+                      // (How far you'd read it there: the link opens at that spot.)
+                      el("span", { className: "lib-sub", textContent: hostOf(tab.url) + (tab.read ? ` · ${Math.round(tab.read.f * 100)}% read` : "") }))
                   )
                 )
               )

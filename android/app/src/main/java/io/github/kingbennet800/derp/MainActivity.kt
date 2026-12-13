@@ -65,6 +65,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import com.caverock.androidsvg.SVG
+import com.google.zxing.integration.android.IntentIntegrator
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -1828,7 +1829,22 @@ class MainActivity : Activity() {
     }
 
     /** A pairing link tapped on a web page: pairing codes come from your computer. */
-    fun pairFromComputer() = toast("To pair, scan the code your computer shows with your camera")
+    fun pairFromComputer() = toast("To pair, scan the code your computer shows: ⋮ → Your devices → Scan the code")
+
+    private var scanDone: (() -> Unit)? = null
+
+    /** Your devices → Scan the code: the camera reads your computer's pairing
+     * code (ZXing's scanner), and Derp asks before it pairs. */
+    fun scanPairingCode(done: () -> Unit) {
+        scanDone?.invoke()
+        scanDone = done
+        IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setPrompt("Point at the pairing code on your computer")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .initiateScan()
+    }
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
@@ -1899,6 +1915,17 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IntentIntegrator.REQUEST_CODE) {
+            val code = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
+            when {
+                code == null -> Unit // (you went back)
+                code.startsWith(Pairing.LINK) -> confirmPair(code)
+                else -> toast("That isn't a pairing code from Derp. On your computer: Settings → You and your dork → Pair a phone")
+            }
+            scanDone?.invoke()
+            scanDone = null
+            return
+        }
         when (requestCode) {
             REQUEST_FILES -> {
                 filesCallback?.invoke(resultCode, data)

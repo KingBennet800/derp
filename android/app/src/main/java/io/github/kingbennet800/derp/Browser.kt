@@ -735,6 +735,9 @@ class Browser(val app: DerpApp) {
                     Pet(app).days?.let { reply.put("petDays", it) }
                     val (light, dark) = Look.of(app).accents
                     reply.put("accent", JSONArray().put(light).put(dark))
+                    // Your devices: Derp scans your computer's pairing code itself.
+                    val tablet = app.resources.configuration.smallestScreenWidthDp >= 600
+                    reply.put("scan", true).put("here", if (tablet) "this tablet" else "this phone")
                 }
                 "setDork" -> app.dork.save(msg.getJSONObject("dork"), msg.getString("svg"), msg.optString("sleepy").ifBlank { null })
                 "stickers.get" -> {
@@ -771,7 +774,7 @@ class Browser(val app: DerpApp) {
 
         /** Questions answered later: ones that need you (a file to pick, your screen lock). */
         private fun later(type: String, msg: JSONObject, tab: Tab?): GeckoResult<Any>? {
-            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "stickers.save")) return null
+            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save")) return null
             val result = GeckoResult<Any>()
             val ui = ui ?: return GeckoResult.fromValue(JSONObject().put("ok", false).toString())
             fun done(reply: JSONObject) = result.complete(reply.toString())
@@ -782,6 +785,7 @@ class Browser(val app: DerpApp) {
                 }
                 "devices.sync" -> app.pairing.syncNow { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "devices.leave" -> app.pairing.leave { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
+                "devices.scan" -> ui.scanPairingCode { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "import" -> ui.importFile(msg.optString("kind")) {
                     done(it)
                     app.pairing.changed()

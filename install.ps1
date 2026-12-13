@@ -87,14 +87,27 @@ Get-DerpPython | Out-Null
 # Start menu shortcut.
 $exe = Join-Path $EngineDir 'firefox.exe'
 $icon = Join-Path $DerpHome 'brand\build\derp.ico'
+$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Derp.lnk'
 $shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Derp.lnk'))
+$shortcut = $shell.CreateShortcut($link)
 $shortcut.TargetPath = $exe
 $shortcut.Arguments = "-profile `"$ProfileDir`""
 $shortcut.WorkingDirectory = $EngineDir
 $shortcut.IconLocation = "$icon,0"
 $shortcut.Description = 'Derp web browser'
 $shortcut.Save()
+
+# Derp, not Firefox, on the taskbar, in Alt+Tab and in notifications: the
+# engine gives its windows the app ID in TaskBarIDs for its folder (what
+# Firefox's own installer writes), and the shortcut carries the same ID, so
+# Windows shows the shortcut's name and icon for them.
+New-Item -Path 'HKCU:\Software\Mozilla\Firefox\TaskBarIDs' -Force | Out-Null
+Set-ItemProperty -Path 'HKCU:\Software\Mozilla\Firefox\TaskBarIDs' -Name $EngineDir -Value $DerpAppId
+try {
+    Set-ShortcutAppId $link $DerpAppId
+} catch {
+    Write-Say "Couldn't give the shortcut Derp's app ID ($($_.Exception.Message)); the taskbar may show Firefox's icon."
+}
 
 # Let Windows offer Derp under Settings > Apps > Default apps (per user).
 $open = "`"$exe`" -profile `"$ProfileDir`" -osint -url `"%1`""

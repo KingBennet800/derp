@@ -75,6 +75,7 @@ pref("derp.fun.rainbow", false); // Rainbow mode: a rainbow loading bar
 // Your devices: the relay paired Derps pass their encrypted snapshots through.
 pref("derp.pair.relay", "https://bennettholland.com/derp-relay.php");
 pref("browser.taskbarTabs.enabled", true); // web apps: install sites as apps
+pref("browser.privateWindowSeparation.enabled", false); // Windows: private windows under Derp's taskbar button, not Firefox's private one
 pref("image.jxl.enabled", true); // JPEG XL images
 
 // AI enhancements start blocked (Settings → AI controls to unblock); on-device

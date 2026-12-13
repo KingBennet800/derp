@@ -13,6 +13,7 @@ foreach ($key in 'HKCU:\Software\Clients\StartMenuInternet\Derp', 'HKCU:\Softwar
     Remove-Item $key -Recurse -Force -ErrorAction SilentlyContinue
 }
 Remove-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -Name Derp -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path 'HKCU:\Software\Mozilla\Firefox\TaskBarIDs' -Name (Join-Path $DerpHome 'firefox') -ErrorAction SilentlyContinue
 
 if ($Purge) {
     Remove-Item $DerpHome -Recurse -Force -ErrorAction SilentlyContinue

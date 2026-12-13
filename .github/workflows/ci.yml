@@ -109,6 +109,15 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -CI
       - name: Install again (repair / re-brand path)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -CI
+      - name: Derp's own app ID (the taskbar and notifications show Derp, not Firefox)
+        run: |
+          $engine = "$env:LOCALAPPDATA\Derp\firefox"
+          $id = (Get-ItemProperty 'HKCU:\Software\Mozilla\Firefox\TaskBarIDs').$engine
+          if ($id -ne 'Derp.Browser') { throw "TaskBarIDs for $engine is '$id'" }
+          $programs = (New-Object -ComObject Shell.Application).Namespace([Environment]::GetFolderPath('Programs'))
+          $linkId = $programs.ParseName('Derp.lnk').ExtendedProperty('System.AppUserModel.ID')
+          if ($linkId -ne 'Derp.Browser') { throw "Derp.lnk's app ID is '$linkId'" }
+          Write-Host "Derp's windows and its shortcut share the app ID $id"
       - name: Verify
         run: python tests/verify.py --launch
       - name: Updater (self-update from the latest release)

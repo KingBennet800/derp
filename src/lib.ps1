@@ -25,6 +25,52 @@ function Write-Say([string]$Message) {
     if (-not $env:DERP_QUIET) { Write-Host "> $Message" -ForegroundColor Cyan }
 }
 
+# Derp's app ID on Windows: the taskbar, Alt+Tab and notifications show the
+# name and icon of the shortcut carrying the same ID as the app's windows.
+$DerpAppId = 'Derp.Browser'
+
+function Set-ShortcutAppId([string]$Path, [string]$AppId) {
+    # (Its System.AppUserModel.ID, through the shell's property store: WScript.Shell can't set it.)
+    if (-not ('DerpShortcut' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DerpShortcut {
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore {
+        int GetCount(out uint count);
+        int GetAt(uint index, out PropertyKey key);
+        int GetValue(ref PropertyKey key, out PropVariant value);
+        int SetValue(ref PropertyKey key, ref PropVariant value);
+        int Commit();
+    }
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct PropertyKey { public Guid fmtid; public uint pid; }
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    public struct PropVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr pointer; }
+    [DllImport("shell32.dll")]
+    static extern int SHGetPropertyStoreFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr bind, int flags, ref Guid iid,
+        [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+    public static void SetAppId(string path, string id) {
+        Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+        IPropertyStore store;
+        Marshal.ThrowExceptionForHR(SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 2, ref iid, out store)); // GPS_READWRITE
+        PropertyKey key = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 }; // System.AppUserModel.ID
+        PropVariant value = new PropVariant { vt = 31, pointer = Marshal.StringToCoTaskMemUni(id) }; // VT_LPWSTR
+        try {
+            Marshal.ThrowExceptionForHR(store.SetValue(ref key, ref value));
+            Marshal.ThrowExceptionForHR(store.Commit());
+        } finally {
+            Marshal.FreeCoTaskMem(value.pointer);
+            Marshal.ReleaseComObject(store);
+        }
+    }
+}
+'@
+    }
+    [DerpShortcut]::SetAppId($Path, $AppId)
+}
+
 function Get-DerpArch {
     if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'arm64' } else { 'amd64' }
 }

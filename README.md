@@ -215,6 +215,33 @@ the phone list your devices and their open tabs. **Stop syncing** leaves the
 pair (the bookmarks and passwords stay). `tests/pairing.py` has the protocol
 in Python.
 
+## Page memory
+
+Things no other browser does, on your computer, Android, iPhone and iPad:
+
+- **What's new since you last looked.** Come back to a page (a changelog, a
+  forum thread, a news story, docs) and the parts that weren't there on your
+  last visit glow softly, with a chip that says how many and takes you from
+  one to the next. A paragraph whose time ("5 minutes ago") or count ("1,204
+  views") moved on doesn't count as new; one with a new version or price does.
+  Search results are left alone.
+- **Pick up where you left off.** Long pages remember how far you'd read, and
+  offer to take you back there next time. Your open tabs carry that spot to
+  your paired devices, so **Your devices** opens a tab from your computer on
+  your phone (or the other way round) right where you were reading (with a
+  text fragment, `#:~:text=`).
+- **Calm this page** (desktop: right-click a page, or Alt+Shift+C; phones:
+  ⋮/⋯ → Calm this page). Animations and transitions stop, videos and sound
+  pause, animated pictures freeze, sticky headers stay put, and chat bubbles
+  and bars along the bottom step aside. Again, and it's as it was.
+
+Page memory keeps, for each page, when you last looked, a short hash of each
+paragraph (never the text) and your spot: on that device only, never for
+private tabs, at most 1000 pages on a computer (500 on a phone), and cleared
+with your history. Turn it off in Settings → Derp → Page memory (⋮/⋯ → Page
+memory on phones). The scripts are shared by all three
+(`src/features/page-memory/`): on desktop they're a small built-in extension.
+
 ## Features Firefox users keep asking for
 
 Picked from Mozilla Connect's top-voted ideas and Reddit threads; toggles are in

@@ -10,9 +10,9 @@ $env:DERP_QUIET = '1'
 $log = Join-Path $DerpHome 'update.log'
 function Write-Log([string]$Message) { Add-Content -Path $log -Value "$(Get-Date -Format s) $Message" }
 
-# One run at a time.
+# One run at a time (75: busy, so Settings says an update is under way rather than "up to date").
 $lock = Join-Path $DerpHome '.update.lock'
-try { $lockStream = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch { return }
+try { $lockStream = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 75 }
 
 try {
     # 1. Derp itself.

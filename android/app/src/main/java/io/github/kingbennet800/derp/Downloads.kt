@@ -36,8 +36,15 @@ object Downloads {
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
                     } else {
+                        // Android 8 and 9: Derp's own Downloads folder, never over a file already there.
                         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-                        File(dir, name).outputStream().use { input.copyTo(it) }
+                        val stem = name.substringBeforeLast('.')
+                        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+                        var file = File(dir, name)
+                        var n = 1
+                        while (file.exists()) file = File(dir, "$stem (${n++})$ext")
+                        file.outputStream().use { input.copyTo(it) }
+                        return@runCatching file.name
                     }
                 }
                 name

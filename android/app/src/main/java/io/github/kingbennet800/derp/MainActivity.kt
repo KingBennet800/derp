@@ -134,7 +134,12 @@ class MainActivity : Activity() {
                 if (!handleBack()) moveTaskToBack(true)
             }
         }
-        browser.start(intent)
+        // Android rebuilt this window after ending Derp in the background (or you
+        // came back from Recents): the link it first opened with was opened then.
+        val relaunched = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val status = isInstallStatus(intent)
+        if (status && !relaunched) installStatus(intent)
+        browser.start(if (relaunched || status) null else intent)
         render()
         // A fresh window (not one Android rebuilt, say for rotating the phone).
         if (savedInstanceState == null) {
@@ -164,7 +169,8 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Updater.INSTALL_STATUS) return installStatus(intent)
+        if (isInstallStatus(intent)) return installStatus(intent)
+        setIntent(intent)
         closeTabs()
         browser.handle(intent)
     }
@@ -1349,11 +1355,15 @@ class MainActivity : Activity() {
             return
         }
         val already = if (app.pairing.paired) "\n\nDerp on this phone is paired already; it'll leave that pair for this one." else ""
+        // A code made for someone else's relay says so: everything you sync would go there.
+        val relay = Pairing.parse(link)?.second
+        val elsewhere = if (relay == null || relay == Pairing.RELAY) "" else
+            "\n\nThis code syncs through ${Uri.parse(relay).host ?: relay}, not Derp's relay. Only pair if your computer showed it."
         AlertDialog.Builder(this)
             .setTitle("Pair with your computer?")
             .setMessage(
                 "Your bookmarks, passwords and open tabs will be shared between Derp here and on your computer, " +
-                    "end-to-end encrypted. Derp's relay passes them along without being able to read them.$already",
+                    "end-to-end encrypted. Derp's relay passes them along without being able to read them.$elsewhere$already",
             )
             .setPositiveButton("Pair") { _, _ ->
                 app.pairing.join(link) { message ->
@@ -1518,6 +1528,11 @@ class MainActivity : Activity() {
             .setNegativeButton("Later") { _, _ -> later() }
             .show()
     }
+
+    /** The package installer's answer about an update. It comes by a name only
+     * Derp can use (InstallStatus in the manifest, not exported): any app can
+     * open Derp, but none can pass itself off as the installer. */
+    private fun isInstallStatus(intent: Intent?) = intent?.component?.className == Updater.STATUS
 
     private fun installStatus(intent: Intent) {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
@@ -1691,7 +1706,9 @@ class MainActivity : Activity() {
     fun download(response: WebResponse) {
         carryDownload()
         Downloads.save(this, response) { name ->
-            Toast.makeText(this, if (name != null) "Saved $name to Downloads" else "The download didn't finish", Toast.LENGTH_SHORT).show()
+            // (Android 8 and 9 keep it in Derp's own files: Android › data › Derp's folder › files › Download.)
+            val where = if (Build.VERSION.SDK_INT >= 29) "to Downloads" else "in Derp's Download folder"
+            Toast.makeText(this, if (name != null) "Saved $name $where" else "The download didn't finish", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1790,8 +1807,24 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** mailto:, tel:, intent: and other apps' links. */
-    fun openExternal(uri: String, tab: Tab) {
+    /** A pairing link tapped on a web page: pairing codes come from your computer. */
+    fun pairFromComputer() = toast("To pair, scan the code your computer shows with your camera")
+
+    fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    /** mailto:, tel:, intent: and other apps' links ([asking]: a page did it on
+     * its own, so you say whether it may). */
+    fun openExternal(uri: String, tab: Tab, asking: Boolean = false) {
+        if (asking) {
+            val site = runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }.getOrNull() ?: "This page"
+            AlertDialog.Builder(this)
+                .setTitle("Open another app?")
+                .setMessage("$site wants to open a link in another app.")
+                .setPositiveButton("Open") { _, _ -> openExternal(uri, tab) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
         val intent = if (uri.startsWith("intent:")) {
             runCatching { Intent.parseUri(uri, Intent.URI_INTENT_SCHEME) }.getOrNull()
         } else {
@@ -1800,6 +1833,11 @@ class MainActivity : Activity() {
         intent.addCategory(Intent.CATEGORY_BROWSABLE)
         intent.component = null
         intent.selector = null
+        // A link can't pass on access to anything of Derp's (its downloads, say).
+        intent.flags = intent.flags and (
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            ).inv()
         try {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
@@ -1814,6 +1852,8 @@ class MainActivity : Activity() {
 
     fun requestAndroidPermissions(permissions: List<String>, callback: GeckoSession.PermissionDelegate.Callback) {
         if (permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return callback.grant()
+        // One request at a time: a second page waiting forever would never hear back.
+        if (permissionCallback != null) return callback.reject()
         permissionCallback = callback
         requestPermissions(permissions.toTypedArray(), REQUEST_PERMISSIONS)
     }
@@ -1914,6 +1954,8 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         val confirm = keyguard.createConfirmDeviceCredentialIntent("Your passwords", "Confirm it’s you to see your saved passwords")
             ?: return done(true)
+        // Already asking (say, Show tapped twice): this one doesn't wait forever.
+        if (unlockDone != null) return done(false)
         unlockDone = done
         @Suppress("DEPRECATION")
         startActivityForResult(confirm, REQUEST_UNLOCK)

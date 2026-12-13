@@ -102,6 +102,10 @@ enum Address {
         if !text.contains(" "), text.range(of: "^[^/\\s]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$", options: .regularExpression) != nil {
             return "https://" + text
         }
+        // An IP address (a router's page, say) opens; it isn't searched for.
+        if !text.contains(" "), text.range(of: "^((\\d{1,3}\\.){3}\\d{1,3}|\\[[0-9a-fA-F:.]+\\])(:\\d+)?(/.*)?$", options: .regularExpression) != nil {
+            return "http://" + text
+        }
         return engine.search(encode(text), doodle: doodle, dark: dark)
     }
 
@@ -135,17 +139,18 @@ enum Address {
 
     /// [url] without tracking parameters, or nil if it had none.
     static func stripped(_ url: URL) -> URL? {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false), let items = components.queryItems, !items.isEmpty else { return nil }
+        // Percent-encoded as they came, so an encoded + (%2B) in what's kept stays one.
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false), let items = components.percentEncodedQueryItems, !items.isEmpty else { return nil }
         // YouTube's "si" is a tracker; elsewhere it may mean something.
         let host = url.host ?? ""
         let kept = items.filter { item in
-            let name = item.name.lowercased()
+            let name = (item.name.removingPercentEncoding ?? item.name).lowercased()
             if name.hasPrefix("utm_") { return false }
             if name == "si" { return !(host.hasSuffix("youtube.com") || host.hasSuffix("youtu.be") || host.hasSuffix("spotify.com")) }
             return !trackers.contains(name)
         }
         guard kept.count != items.count else { return nil }
-        components.queryItems = kept.isEmpty ? nil : kept
+        components.percentEncodedQueryItems = kept.isEmpty ? nil : kept
         return components.url
     }
 }

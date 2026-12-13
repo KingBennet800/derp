@@ -50,5 +50,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- The package installer's answers about an update reach Derp only this
+             way: not exported, so no other app can send one. -->
+        <activity-alias
+            android:name=".InstallStatus"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
     </application>
 </manifest>

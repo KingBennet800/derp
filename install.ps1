@@ -60,12 +60,20 @@ foreach ($f in 'derp.svg', 'derp-private.svg', 'derp-splash.svg', 'derp-glyph.sv
 foreach ($f in 'derp-prefs.js', 'policies.json', 'distribution.ini', 'autoconfig.js', 'derp.cfg') {
     Copy-Item (Join-Path $Src "config\$f") (Join-Path $DerpHome 'config') -Force
 }
+# The new features and theme are copied in beside the old ones, then swapped
+# in by renaming: an update stopped partway never leaves Derp without them.
 foreach ($dir in 'features', 'theme') {
     $target = Join-Path $DerpHome $dir
-    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+    $from = if ($dir -eq 'features') { Join-Path $Src 'src\features' } else { Join-Path $Src 'theme' }
+    if (-not (Test-Path $target) -and (Test-Path "$target.old")) { Move-Item "$target.old" $target }
+    foreach ($leftover in "$target.new", "$target.old") {
+        if (Test-Path $leftover) { Remove-Item $leftover -Recurse -Force }
+    }
+    Copy-Item $from "$target.new" -Recurse
+    if (Test-Path $target) { Move-Item $target "$target.old" }
+    Move-Item "$target.new" $target
+    Remove-Item "$target.old" -Recurse -Force -ErrorAction SilentlyContinue
 }
-Copy-Item (Join-Path $Src 'src\features') (Join-Path $DerpHome 'features') -Recurse
-Copy-Item (Join-Path $Src 'theme') (Join-Path $DerpHome 'theme') -Recurse
 foreach ($f in 'derp-patch.py', 'lib.ps1', 'derp-update.ps1') {
     $from = Join-Path $Src "src\$f"
     $to = Join-Path $DerpHome "lib\$f"

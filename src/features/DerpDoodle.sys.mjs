@@ -41,6 +41,8 @@ export const DerpDoodle = {
   init({ cssURL }) {
     this.cssURL = cssURL;
     Services.obs.addObserver(this, "http-on-modify-request");
+    this.quietGoogle();
+    Services.prefs.addObserver(this.PREF, () => this.quietGoogle());
     // Making your dork is the first step of starting Derp; picking Doodle's
     // results is the next.
     Services.prefs.addObserver(this.MADE_PREF, () => {
@@ -49,6 +51,14 @@ export const DerpDoodle = {
         win.setTimeout(() => this.ask(win), 400);
       }
     });
+  },
+
+  // With DuckDuckGo picked, the address bar doesn't connect ahead to Google
+  // (Doodle's address) as you type: that's a connection, if not a search,
+  // and Doodle's results then never go near Google. (The default only, each
+  // session, so a choice of your own stays yours.)
+  quietGoogle() {
+    Services.prefs.getDefaultBranch("").setBoolPref("browser.urlbar.speculativeConnect.enabled", this.source !== "duckduckgo");
   },
 
   get source() {

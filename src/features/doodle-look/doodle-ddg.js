@@ -37,6 +37,17 @@
     for (const [name, value] of new URLSearchParams(darkMode.matches ? DARK : LIGHT)) {
       url.searchParams.set(name, value);
     }
+    // Once: if it comes straight back in the other colors, the page's light or
+    // dark and Derp's disagree (resist fingerprinting makes pages see light,
+    // say), and swapping again would go on for ever.
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem("doodle-follow")) || 0;
+      sessionStorage.setItem("doodle-follow", String(Date.now()));
+    } catch {}
+    if (Date.now() - last < 10000) {
+      return;
+    }
     location.replace(url);
   };
   darkMode.addEventListener("change", follow);

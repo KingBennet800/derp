@@ -504,6 +504,14 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
         }
         var top: UIViewController = self
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        // UIKit drops a presentation while another one is still coming or going
+        // (and a page's alert that's never answered stops Derp), so it waits for that.
+        if let moving = top.transitionCoordinator ?? top.presentedViewController?.transitionCoordinator {
+            moving.animate(alongsideTransition: nil) { [weak self] _ in
+                DispatchQueue.main.async { self?.present(controller, from: source) }
+            }
+            return
+        }
         top.present(controller, animated: true)
     }
 

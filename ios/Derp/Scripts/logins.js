@@ -53,7 +53,9 @@
     post({ type: "login.focus" });
   }, true);
 
-  window.derpFill = (username, password) => {
+  window.derpFill = (username, password, origin) => {
+    // Only into the page you picked the login for.
+    if (origin && location.origin !== origin) return false;
     const field = passwordFields()[0];
     if (!field) return false;
     const user = usernameFor(field);

@@ -139,6 +139,8 @@ def launch():
     with tempfile.TemporaryDirectory() as tmp:
         profile, shot = pathlib.Path(tmp) / "profile", pathlib.Path(tmp) / "shot.png"
         profile.mkdir()
+        # Firefox's console (where a feature that fails says so) printed too, where it can be.
+        (profile / "user.js").write_text('user_pref("devtools.console.stdout.chrome", true);\n')
         args = [str(binary), "--headless", "--no-remote", "--profile", str(profile), "--screenshot", str(shot), "about:blank"]
         if PLATFORM == "windows":
             args.insert(1, "--wait-for-browser")  # else the launcher process returns at once
@@ -151,7 +153,9 @@ def launch():
         check(shot.exists() and shot.stat().st_size > 0, "engine starts and renders")
         check((profile / "chrome/derp-theme.css").exists(), "derp.cfg ran (theme synced into the profile)")
         check((profile / "chrome/custom.css").exists(), "custom.css created")
-        check("Derp feature failed" not in output, "features started")
+        # (DerpFeatures notes any that didn't start in a pref, saved as Derp quits.)
+        prefs = (profile / "prefs.js").read_text(errors="replace") if (profile / "prefs.js").exists() else ""
+        check("Derp feature failed" not in output and "derp.features.failed" not in prefs, "features started")
         if failures:
             print(output[-4000:])
 

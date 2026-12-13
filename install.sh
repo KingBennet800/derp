@@ -12,6 +12,14 @@
 # Everything lives in your home folder; nothing needs root.
 set -euo pipefail
 
+# Derp installs for your account (in your home folder): as root it would end
+# up root's, or leave files your own updates can't change. (DERP_ALLOW_ROOT=1
+# where root is the only account, a container say.)
+if [[ ${EUID:-$(id -u)} -eq 0 && -z ${DERP_ALLOW_ROOT:-} ]]; then
+  echo "derp: run the installer without sudo; Derp installs for your account" >&2
+  exit 1
+fi
+
 SRC=
 if [[ -f ${BASH_SOURCE[0]:-} ]]; then SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fi
 
@@ -52,9 +60,19 @@ say "Installing Derp $(cat "$SRC/VERSION") for $PLATFORM"
 mkdir -p "$DERP_HOME"/{brand,config,lib,profile}
 cp -Rp "$SRC"/brand/{derp.svg,derp-private.svg,derp-splash.svg,derp-glyph.svg,derp-private-glyph.svg,brand.ftl,brand.properties,aboutDialog.css,build} "$DERP_HOME/brand/"
 cp -p "$SRC"/config/{derp-prefs.js,policies.json,distribution.ini,autoconfig.js,derp.cfg} "$DERP_HOME/config/"
-rm -rf "$DERP_HOME/features" "$DERP_HOME/theme"
-cp -Rp "$SRC/src/features" "$DERP_HOME/features"
-cp -Rp "$SRC/theme" "$DERP_HOME/theme"
+# The new features and theme are copied in beside the old ones, then swapped
+# in by renaming: an update stopped partway (Derp's usually running) never
+# leaves Derp without them. (One stopped between the two renames left .old.)
+for part in features theme; do
+  from=$SRC/theme
+  [[ $part == features ]] && from=$SRC/src/features
+  if [[ ! -e $DERP_HOME/$part && -e $DERP_HOME/$part.old ]]; then mv "$DERP_HOME/$part.old" "$DERP_HOME/$part"; fi
+  rm -rf "$DERP_HOME/$part.new" "$DERP_HOME/$part.old"
+  cp -Rp "$from" "$DERP_HOME/$part.new"
+  if [[ -e $DERP_HOME/$part ]]; then mv "$DERP_HOME/$part" "$DERP_HOME/$part.old"; fi
+  mv "$DERP_HOME/$part.new" "$DERP_HOME/$part"
+  rm -rf "$DERP_HOME/$part.old"
+done
 for f in derp-patch.py lib.sh derp-update; do
   # -p keeps mtimes, so an unchanged patcher doesn't trigger a re-brand. The
   # new file is renamed into place: derp-update runs this installer, and bash
@@ -75,7 +93,8 @@ if [[ $PLATFORM == linux ]]; then
   bin=$HOME/.local/bin apps=$HOME/.local/share/applications icons=$HOME/.local/share/icons/hicolor
   mkdir -p "$bin" "$apps"
   install -m 755 "$SRC/src/derp" "$bin/derp"
-  sed "s|@BIN@|$bin|g" "$SRC/src/derp.desktop" >"$apps/derp.desktop"
+  # (The path's quoted in the file, for a home with a space in it; escaped here for sed.)
+  sed "s|@BIN@|$(printf '%s' "$bin" | sed 's/[|&\\]/\\&/g')|g" "$SRC/src/derp.desktop" >"$apps/derp.desktop"
   for size in 16 22 24 32 48 64 128 256 512; do
     install -Dm644 "$SRC/brand/build/icons/derp-$size.png" "$icons/${size}x$size/apps/derp.png"
   done

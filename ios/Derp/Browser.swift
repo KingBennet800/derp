@@ -158,6 +158,8 @@ final class Browser: NSObject {
     }
 
     func load(_ tab: Tab, _ url: String) {
+        // A pairing code's link (typed, or opened from Derp): pair, once you say so.
+        if url.hasPrefix(Pairing.link) { ui?.confirmPair(url); return }
         tab.url = url
         guard let target = URL(string: url) else { return }
         if target.scheme == Pages.scheme { tab.opening.insert(target.absoluteString) }
@@ -409,14 +411,17 @@ final class Browser: NSObject {
 
     /// You tapped a sign-in form: offer the logins saved for the site.
     func offerLogins(_ tab: Tab, frame: WKFrameInfo) {
-        let logins = app.logins.forSite(frame.securityOrigin.host)
+        let site = frame.securityOrigin
+        let logins = app.logins.forOrigin(scheme: site.protocol, host: site.host, port: site.port)
+        // The page that asked; a frame that's moved on to another page by the time you pick isn't filled.
+        let origin = "\(site.protocol)://\(site.host)" + (site.port == 0 ? "" : ":\(site.port)")
         guard !logins.isEmpty, let webView = tab.webView else { return }
         let sheet = UIAlertController(title: "Sign in as", message: frame.securityOrigin.host, preferredStyle: .actionSheet)
         for login in logins {
             sheet.addAction(UIAlertAction(title: login.username.isEmpty ? "(no username)" : login.username, style: .default) { [weak self] _ in
                 guard let password = self?.app.logins.password(login.guid) else { return }
                 self?.app.logins.used(login.guid)
-                webView.__callAsyncJavaScript("return derpFill(username, password)", arguments: ["username": login.username, "password": password],
+                webView.__callAsyncJavaScript("return derpFill(username, password, origin)", arguments: ["username": login.username, "password": password, "origin": origin],
                                               inFrame: frame, in: Pages.world, completionHandler: nil)
             })
         }
@@ -431,37 +436,51 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         guard let tab = self.tab(for: webView), let url = action.request.url else { return decisionHandler(.allow, preferences) }
+        // A link that opens a new window has no frame yet (createWebViewWith makes its tab).
+        let newWindow = action.targetFrame == nil
         let main = action.targetFrame?.isMainFrame ?? true
+        // Pages can navigate on their own; only a tap on a link is you.
+        let tapped = action.navigationType == .linkActivated
+        // Back, forward and reload return to a page you were already on.
+        let history = action.navigationType == .backForward || action.navigationType == .reload
         let text = url.absoluteString
         preferences.preferredContentMode = tab.desktop ? .desktop : .mobile
 
-        // A pairing code's link (from your computer): pair, once you say so.
+        // Pairing codes come from your computer's QR code (Derp's scanner, or
+        // another app), never from a web page: a page could pick the code.
         if text.hasPrefix(Pairing.link) {
-            ui?.confirmPair(text)
+            if main && tapped { ui?.toast("To pair, scan the code your computer shows: ⋯ › Your devices › Scan the code") }
             return decisionHandler(.cancel, preferences)
         }
         if url.scheme == Pages.scheme {
-            // Derp's pages open from Derp, or from each other; derp://open… is Derp's own link.
+            // derp://open… and the like: Derp's own links, for a link you tap.
             if url.host != "pages" {
-                app.open(url)
+                if main && tapped { app.open(url, in: ui as? BrowserViewController, from: tab) }
                 return decisionHandler(.cancel, preferences)
             }
+            // Derp's pages open from Derp, or from each other.
             // (sourceFrame can be missing, whatever its type says.)
             let source = action.value(forKey: "sourceFrame") as? WKFrameInfo
             let fromPage = source?.securityOrigin.protocol == Pages.scheme
             let fromDerp = tab.opening.remove(url.absoluteString) != nil
-            // Back, forward and reload return to a page you were already on.
-            let history = action.navigationType == .backForward || action.navigationType == .reload
             return decisionHandler(fromPage || fromDerp || history || !main ? .allow : .cancel, preferences)
         }
         let scheme = url.scheme?.lowercased() ?? ""
         if !["http", "https", "about", "data", "blob", "file", "javascript"].contains(scheme) {
-            // mailto:, tel:, maps and other apps' links go to those apps.
-            if main { UIApplication.shared.open(url) { [weak self] opened in if !opened { self?.ui?.toast("No app here can open that link") } } }
+            // mailto:, tel:, maps and other apps' links go to those apps: at once
+            // for a link you tap, and only once you say so for a page on its own.
+            if main { openApp(url, asking: !tapped, from: webView) }
             return decisionHandler(.cancel, preferences)
         }
         if action.shouldPerformDownload { return decisionHandler(.download, preferences) }
-        if main && (scheme == "http" || scheme == "https") {
+        // A link on one of Derp's pages (Your devices, Bookmarks, History, Reader
+        // view) loads here the way an address you type does, so it's never
+        // handed to another app or browser.
+        if main && !newWindow && tapped && webView.url?.scheme == Pages.scheme && Address.isWeb(text) {
+            decisionHandler(.cancel, preferences)
+            return load(tab, text)
+        }
+        if main && !newWindow && !history && (scheme == "http" || scheme == "https") {
             if let duck = Address.doodleOnDuck(url, dark: ui?.dark ?? false) {
                 decisionHandler(.cancel, preferences)
                 return load(tab, duck)
@@ -483,6 +502,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             }
         }
         decisionHandler(.allow, preferences)
+    }
+
+    /// Another app's link (mailto:, tel:, an App Store link…): opens it in that app.
+    private func openApp(_ url: URL, asking: Bool, from webView: WKWebView) {
+        let open = { [weak self] in
+            UIApplication.shared.open(url) { opened in if !opened { self?.ui?.toast("No app here can open that link") } }
+        }
+        guard asking else { return open() }
+        let site = webView.url?.host ?? "This page"
+        let alert = UIAlertController(title: "Open another app?", message: "\(site) wants to open a \(url.scheme ?? "") link in another app.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Open", style: .default) { _ in open() })
+        ui?.present(alert, from: nil)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -541,7 +573,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             let user = alert.textFields?[0].text ?? "", password = alert.textFields?[1].text ?? ""
             completionHandler(.useCredential, URLCredential(user: user, password: password, persistence: .forSession))
         })
-        ui?.present(alert, from: nil)
+        ui?.present(alert, from: nil) ?? completionHandler(.cancelAuthenticationChallenge, nil)
     }
 
     /// Links that open a new window open a new tab.

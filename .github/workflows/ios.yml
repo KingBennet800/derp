@@ -144,13 +144,13 @@ jobs:
         if: success() || failure()
         run: |
           python -m http.server 8765 --directory ios/ci/site >/dev/null 2>&1 &
-          python ios/ci/run.py ipad "${{ steps.sims.outputs.ipad }}" 25 -only-testing:DerpUITests
+          DERP_RETRY=1 python ios/ci/run.py ipad "${{ steps.sims.outputs.ipad }}" 25 -only-testing:DerpUITests
 
       - name: UI smoke test on the iPhone
         if: success() || failure()
         run: |
           python -m http.server 8765 --directory ios/ci/site >/dev/null 2>&1 &
-          python ios/ci/run.py iphone "${{ steps.sims.outputs.iphone }}" 25 -only-testing:DerpUITests
+          DERP_RETRY=1 python ios/ci/run.py iphone "${{ steps.sims.outputs.iphone }}" 25 -only-testing:DerpUITests
 
       - name: Screenshots
         if: always()
@@ -203,7 +203,14 @@ jobs:
             -sdk iphoneos -destination generic/platform=iOS -derivedDataPath "$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$(cat VERSION)" CURRENT_PROJECT_VERSION="$(cat VERSION)" \
-            | grep -E '^(\*\*|.*error:)' || true
+            >"$RUNNER_TEMP/build.log" 2>&1 || status=$?
+          grep -E '^(\*\*|.*error:)' "$RUNNER_TEMP/build.log" || true
+          # (A build that fails after linking still leaves a Derp binary behind.)
+          if [ "${status:-0}" != 0 ]; then
+            tail -n 80 "$RUNNER_TEMP/build.log"
+            echo "::error::xcodebuild failed ($status)"
+            exit 1
+          fi
           app="$RUNNER_TEMP/build/Build/Products/Release-iphoneos/Derp.app"
           test -x "$app/Derp"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"

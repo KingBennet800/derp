@@ -24,6 +24,8 @@ object Updater {
     private const val HOUR = 60 * 60 * 1000L
     private const val DAY = 24 * HOUR
     const val INSTALL_STATUS = "io.github.kingbennet800.derp.INSTALL_STATUS"
+    /** Where the installer's answer goes: Derp's window, by a name other apps can't use. */
+    const val STATUS = "io.github.kingbennet800.derp.InstallStatus"
 
     /** This device's APK flavor, as named in the releases. */
     fun abi(): String = when (Build.SUPPORTED_ABIS.firstOrNull()) {
@@ -105,7 +107,7 @@ object Updater {
                 apk.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
-            val status = Intent(context, MainActivity::class.java).setAction(INSTALL_STATUS)
+            val status = Intent().setClassName(context, STATUS).setAction(INSTALL_STATUS)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             session.commit(PendingIntent.getActivity(context, 0, status, flags).intentSender)

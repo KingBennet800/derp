@@ -84,6 +84,11 @@ a { color: var(--accent); }
     <p style="margin-top:16px"><a class="button" id="open" href="#">Open in Derp</a></p>
     <p class="small" style="margin-top:16px">No Derp yet? <a href="{{PAGES}}/#install">Get Derp for Android</a>, then scan the code again.</p>
   </div>
+  <div id="ios" hidden>
+    <p>This is a pairing code from Derp on your computer. On an iPhone or iPad, scan it in Derp: open Derp, tap <b>⋯</b>, then <b>Your devices</b> and <b>Scan the code</b>.</p>
+    <p style="margin-top:16px"><a class="button" id="open-ios" href="#">Open in Derp</a></p>
+    <p class="small" style="margin-top:16px">(Opening it here works when Derp is installed on its own; in LiveContainer, scan it in Derp.) No Derp yet? <a href="{{PAGES}}/#install">Get Derp for iPhone and iPad</a>.</p>
+  </div>
   <div id="computer" hidden>
     <p>This is a pairing code for Derp on your phone. Point your phone’s camera at the code on your computer’s screen instead.</p>
   </div>
@@ -98,7 +103,8 @@ a { color: var(--accent); }
 // out of the address bar and history, and hand it to Derp.
 const code = location.hash.slice(1);
 const show = id => (document.getElementById(id).hidden = false);
-if (!/^[A-Za-z0-9_-]{43}(~[A-Za-z0-9%._-]+)?$/.test(code)) {
+// (A relay's address after ~ is URL-encoded, which leaves ~ ! * ' ( ) as they are.)
+if (!/^[A-Za-z0-9_-]{43}(~[A-Za-z0-9%._~!*'()-]+)?$/.test(code)) {
   show("none");
 } else {
   history.replaceState(null, "", location.pathname);
@@ -107,6 +113,10 @@ if (!/^[A-Za-z0-9_-]{43}(~[A-Za-z0-9%._-]+)?$/.test(code)) {
     document.getElementById("open").href =
       `intent://kingbennet800.github.io/derp/pair/#${code}#Intent;scheme=https;package=io.github.kingbennet800.derp;S.browser_fallback_url=${back};end`;
     show("phone");
+  } else if (/iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)) {
+    // iPhones and iPads (iPads say they're Macs, but Macs have no touch screen).
+    document.getElementById("open-ios").href = "derp://open?url=" + encodeURIComponent(`https://kingbennet800.github.io/derp/pair/#${code}`);
+    show("ios");
   } else {
     show("computer");
   }

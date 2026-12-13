@@ -138,7 +138,9 @@ export const DerpPet = {
     // Under your dork's button, or the window's top corner if it's not there.
     const at = this.button(win)?.getBoundingClientRect();
     toast.style.top = `${at?.height ? at.bottom + 8 : 8}px`;
-    toast.style.insetInlineEnd = `${at?.height ? Math.max(8, win.innerWidth - at.right) : 8}px`;
+    // (Right to left, the button's on the left: the toast lines up with its left edge.)
+    const rtl = win.getComputedStyle(doc.documentElement).direction === "rtl";
+    toast.style.insetInlineEnd = `${at?.height ? Math.max(8, rtl ? at.left : win.innerWidth - at.right) : 8}px`;
     (doc.body ?? doc.documentElement).append(toast);
     win.derpPet.toast = toast;
   },

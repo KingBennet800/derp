@@ -75,9 +75,9 @@ final class Logins {
         Keychain.get("login." + guid).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// The logins saved for [host] (and its subdomains, or the site it's part of).
-    func forSite(_ host: String) -> [Login] {
-        rows().filter { Logins.matches($0.origin, host) }
+    /// The logins saved for a page's origin (see matches).
+    func forOrigin(scheme: String, host: String, port: Int) -> [Login] {
+        rows().filter { Logins.matches($0.origin, scheme: scheme, host: host, port: port) }
     }
 
     /// Sites and usernames (not passwords), optionally only those matching [query].
@@ -101,7 +101,7 @@ final class Logins {
     /// What saving [password] for [username] on [origin] would do: nil if
     /// it's saved already, "update" if the password changed, else "save".
     func offer(origin: String, username: String, password: String) -> String? {
-        guard let existing = rows("WHERE origin = ? AND username = ?", [origin, username]).first else { return "save" }
+        guard let existing = rows("WHERE origin = ? AND username = ?", [origin, username]).first(where: { ($0.realm ?? "").isEmpty }) else { return "save" }
         return self.password(existing.guid) == password ? nil : "update"
     }
 
@@ -109,7 +109,7 @@ final class Logins {
     func save(guid: String? = nil, origin: String, formAction: String?, realm: String?, username: String, password: String) {
         let time = now()
         let target = guid.flatMap { g in rows("WHERE guid = ?", [g]).first?.guid }
-            ?? rows("WHERE origin = ? AND username = ?", [origin, username]).first?.guid
+            ?? rows("WHERE origin = ? AND username = ?", [origin, username]).first(where: { ($0.realm ?? "") == (realm ?? "") })?.guid
         let id = target ?? "{\(UUID().uuidString.lowercased())}"
         if target != nil {
             db.run("UPDATE logins SET origin = ?, form_action = ?, realm = ?, username = ?, used = ? WHERE guid = ?", [origin, formAction, realm, username, time, id])
@@ -123,7 +123,7 @@ final class Logins {
     func importLogins(_ logins: [Imports.Login]) -> (added: Int, updated: Int) {
         var added = 0, updated = 0
         for login in logins {
-            let existing = rows("WHERE origin = ? AND username = ?", [login.origin, login.username]).first
+            let existing = rows("WHERE origin = ? AND username = ?", [login.origin, login.username]).first { ($0.realm ?? "").isEmpty }
             if existing == nil {
                 added += 1
             } else if password(existing!.guid) != login.password {
@@ -161,12 +161,21 @@ final class Logins {
 
     static func host(_ origin: String) -> String { URL(string: origin)?.host ?? origin }
 
-    /// Whether a login saved for [origin] belongs on [domain] (or its subdomains).
-    static func matches(_ origin: String, _ domain: String) -> Bool {
+    /// Whether a login saved for [origin] belongs on a page at scheme://host:port
+    /// (port 0: the scheme's own): the same site, with or without www., on the
+    /// same port, and the same scheme, or an http login on the site's https
+    /// page. Never another subdomain's login, and never an https login on a
+    /// plain http page, where anyone on the network could read it.
+    static func matches(_ origin: String, scheme: String, host: String, port: Int) -> Bool {
+        guard let saved = URLComponents(string: origin), let savedScheme = saved.scheme?.lowercased(), let savedHost = saved.host?.lowercased() else { return false }
         func bare(_ s: String) -> String { s.hasPrefix("www.") ? String(s.dropFirst(4)) : s }
-        let h = bare(host(origin).lowercased())
-        let d = bare(domain.lowercased())
-        return h == d || h.hasSuffix("." + d) || d.hasSuffix("." + h)
+        func usual(_ scheme: String) -> Int { scheme == "http" ? 80 : scheme == "https" ? 443 : 0 }
+        let scheme = scheme.lowercased()
+        let upgrade = savedScheme == "http" && scheme == "https"
+        guard savedScheme == scheme || upgrade, bare(savedHost) == bare(host.lowercased()) else { return false }
+        let pagePort = port == 0 ? usual(scheme) : port
+        if upgrade { return saved.port == nil ? pagePort == 443 : saved.port == pagePort }
+        return (saved.port ?? usual(savedScheme)) == pagePort
     }
 }
 

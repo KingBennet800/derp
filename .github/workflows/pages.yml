@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - site/**
+      # (The Doodle page and its search engine file come from Derp's policies.)
+      - config/policies.json
       - src/features/DerpDork.sys.mjs
       - src/features/DerpDuck.sys.mjs
       - brand/**

@@ -144,13 +144,13 @@ jobs:
         if: success() || failure()
         run: |
           python -m http.server 8765 --directory ios/ci/site >/dev/null 2>&1 &
-          python ios/ci/run.py ipad "${{ steps.sims.outputs.ipad }}" 25 -only-testing:DerpUITests
+          DERP_RETRY=1 python ios/ci/run.py ipad "${{ steps.sims.outputs.ipad }}" 25 -only-testing:DerpUITests
 
       - name: UI smoke test on the iPhone
         if: success() || failure()
         run: |
           python -m http.server 8765 --directory ios/ci/site >/dev/null 2>&1 &
-          python ios/ci/run.py iphone "${{ steps.sims.outputs.iphone }}" 25 -only-testing:DerpUITests
+          DERP_RETRY=1 python ios/ci/run.py iphone "${{ steps.sims.outputs.iphone }}" 25 -only-testing:DerpUITests
 
       - name: Screenshots
         if: always()

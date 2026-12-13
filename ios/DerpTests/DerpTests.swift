@@ -41,6 +41,17 @@ final class EngineTests: XCTestCase {
                        "https://x.example/verify?token=Ab%2Bc")
     }
 
+    func testReadingSpots() {
+        // How far you'd read a tab (page memory) travels with it, checked on the way in.
+        let read = Pairing.readOf(["f": 0.62345, "t": "Ducks sleep with one eye open"])
+        XCTAssertEqual(read?["f"] as? Double, 0.623)
+        XCTAssertEqual(read?["t"] as? String, "Ducks sleep with one eye open")
+        XCTAssertNil(Pairing.readOf(["f": 1.5, "t": "x"]))
+        XCTAssertNil(Pairing.readOf(["t": "no spot"]))
+        XCTAssertNil(Pairing.readOf(["f": 0.5, "t": String(repeating: "x", count: 121)]))
+        XCTAssertNil(Pairing.readOf(nil))
+    }
+
     func testLoginsMatch() {
         XCTAssertTrue(Logins.matches("https://bank.example", scheme: "https", host: "bank.example", port: 0))
         XCTAssertTrue(Logins.matches("https://bank.example", scheme: "https", host: "www.bank.example", port: 0))

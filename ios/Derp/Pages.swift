@@ -78,10 +78,14 @@ final class Pages: NSObject, WKURLSchemeHandler {
 
     /// The content controller all tabs share: the scripts above, and the app's
     /// two message handlers (one for Derp's pages, one for its scripts in web pages).
-    func contentController(bridge: Bridge) -> WKUserContentController {
+    func contentController(bridge: Bridge, memory: PageMemory) -> WKUserContentController {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: Pages.script("shim"), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         controller.addUserScript(WKUserScript(source: Pages.script("page"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
+        // Page memory and Calm this page: desktop Derp's scripts (memory.js, calm.js), with this app as host.
+        controller.addUserScript(WKUserScript(source: Pages.script("memory-host"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
+        controller.addUserScript(WKUserScript(source: Pages.shared("memory.js"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
+        controller.addUserScript(WKUserScript(source: Pages.shared("calm.js"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
         controller.addUserScript(WKUserScript(source: Pages.script("logins"), injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Pages.world))
         for script in Pages.look(host: "www.google.com", path: "/search", css: Pages.shared("doodle-page.css"), js: Pages.shared("doodle-page.js"))
             + Pages.look(host: "duckduckgo.com", path: nil, css: Pages.shared("doodle-ddg.css"), js: Pages.shared("doodle-ddg.js")) {
@@ -89,6 +93,7 @@ final class Pages: NSObject, WKURLSchemeHandler {
         }
         controller.addScriptMessageHandler(bridge, contentWorld: .page, name: "derp")
         controller.add(WeakHandler(bridge), contentWorld: Pages.world, name: "derpPage")
+        controller.addScriptMessageHandler(memory, contentWorld: Pages.world, name: "derpMemory")
         return controller
     }
 }

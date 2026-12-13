@@ -15,8 +15,9 @@ final class DerpApp {
     let blocker = Blocker()
     let downloads = Downloads()
     private(set) lazy var bridge = Bridge(app: self)
-    private(set) lazy var contentController = pages.contentController(bridge: bridge)
+    private(set) lazy var contentController = pages.contentController(bridge: bridge, memory: memory)
     private(set) lazy var pairing = Pairing(app: self, directory: folder)
+    private(set) lazy var memory = PageMemory(app: self, directory: folder)
     private var privateStore: WKWebsiteDataStore?
     private let windows = NSHashTable<BrowserViewController>.weakObjects()
 

@@ -411,6 +411,9 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
             action("Reader view", "text.justify.left", enabled: browser.canRead(tab)) { [weak self] in self?.browser.openReader(tab) },
             action("Add to Home Screen", "plus.app", enabled: web) { [weak self] in self?.addToHome(tab) },
             action("Screenshot with stickers", "camera", enabled: web) { [weak self] in self?.screenshotStickers(tab) },
+            action("Calm this page", "pause.circle", enabled: web) {
+                tab.webView?.__evaluateJavaScript("derpCalm()", inFrame: nil, in: Pages.world, completionHandler: nil)
+            },
             action("Desktop site", "desktopcomputer", on: tab.desktop) { [weak self] in self?.browser.toggleDesktop(tab) },
             action("Your dork", "face.smiling") { [weak self] in self?.browser.openPage("dork.html") },
         ]
@@ -441,6 +444,7 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
             engines,
             looks,
             action("Ad blocker", "shield", on: app.blocker.on) { [weak self] in self?.toggleBlocker() },
+            action("Page memory", "clock.arrow.circlepath", on: app.memory.enabled) { [weak self] in self?.togglePageMemory() },
             action("Memory Saver", "leaf", on: app.memorySaver) { [weak self] in self?.toggleMemorySaver() },
             action("Just for fun", "sparkles", subtitle: funCount == 0 ? "Off" : "\(funCount) on") { [weak self] in self?.justForFun() },
             action("Clear browsing data", "trash") { [weak self] in self?.confirmClear() },
@@ -487,6 +491,11 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
         app.blocker.set(on, in: app.contentController)
         for tab in app.allTabs() { tab.webView?.reload() }
         toast(on ? "Ad blocker on" : "Ad blocker off")
+    }
+
+    private func togglePageMemory() {
+        app.memory.enabled.toggle()
+        toast(app.memory.enabled ? "Page memory on: Derp shows what’s new since you last looked, and offers to pick up where you left off" : "Page memory off")
     }
 
     private func toggleMemorySaver() {

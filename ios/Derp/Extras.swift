@@ -119,6 +119,7 @@ extension BrowserViewController {
             UIAlertAction(title: "Clear", style: .destructive) { [weak self] _ in
                 WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
                 self?.app.library.clearHistory()
+                self?.app.memory.clear()
                 self?.toast("Browsing data cleared")
             },
         ])

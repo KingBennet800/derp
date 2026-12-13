@@ -126,6 +126,36 @@ const CHEEKS = [
 ];
 
 const round1 = n => Math.round(n * 10) / 10;
+
+// ── Light: dorks are drawn round, like clay (or a Memoji) ───────────────────
+// Light comes from the top left: each round part gets a soft highlight there,
+// shade on the far side, and the face a glossy spot and light bouncing up
+// under the chin; eyes sit in soft sockets, and the head floats over its
+// shadow. All gradients (no filters), so every renderer draws it the same.
+const LIGHT =
+  `<defs>` +
+  `<radialGradient id="dork-hi" cx=".34" cy=".26" r=".72"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="dork-lo" cx=".38" cy=".3" r=".86"><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></radialGradient>` +
+  `<radialGradient id="dork-bounce" cx=".5" cy="1.08" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="dork-gloss"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="dork-floor"><stop offset="0" stop-color="#000" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="dork-socket"><stop offset=".72" stop-color="#000" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="dork-eyeball" cx=".42" cy=".36" r=".72"><stop offset=".62" stop-color="${"#1d2030"}" stop-opacity="0"/><stop offset="1" stop-color="${"#1d2030"}" stop-opacity=".22"/></radialGradient>` +
+  `<clipPath id="dork-head"><circle cx="256" cy="284" r="172"/></clipPath>` +
+  `</defs>`;
+
+/** What hair or a hat casts on the face: its shape, a little lower, as a soft shadow. */
+const castShadow = front =>
+  front
+    ? `<g clip-path="url(#dork-head)" opacity=".16" transform="translate(0 12)">${front.replace(/fill="(?!none)[^"]*"/g, `fill="#000"`).replace(/ stroke="[^"]*"/g, "")}</g>`
+    : "";
+
+/** A shape (one element with a fill) made round: itself, then its shade and
+ * its highlight on top (the same shape, without its outline). */
+function lit(shape) {
+  const bare = shape.replace(/ stroke(-[a-z]+)?="[^"]*"/g, "").replace(/ (fill-)?opacity="[^"]*"/g, "");
+  return shape + bare.replace(/fill="[^"]*"/, `fill="url(#dork-lo)"`) + bare.replace(/fill="[^"]*"/, `fill="url(#dork-hi)"`);
+}
 // A point on a circle around the head, at an angle in degrees (0 = right,
 // -90 = top).
 function headPoint(deg, r = HEAD.r) {
@@ -151,12 +181,14 @@ function spikes(from, to, count, height) {
 }
 
 function eye({ x, y }, r, pupil = null) {
-  let s = `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`;
+  let s = `<circle cx="${x}" cy="${y + 3}" r="${round1(r * 1.22)}" fill="url(#dork-socket)"/>`;
+  s += `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#dork-eyeball)"/>`;
   s += `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${INK}" stroke-opacity=".12" stroke-width="5"/>`;
   if (pupil) {
     const [dx, dy, pr] = pupil;
-    s += `<circle cx="${x + dx}" cy="${y + dy}" r="${pr}" fill="${INK}"/>`;
+    s += lit(`<circle cx="${x + dx}" cy="${y + dy}" r="${pr}" fill="${INK}"/>`);
     s += `<circle cx="${round1(x + dx - pr * 0.35)}" cy="${round1(y + dy - pr * 0.38)}" r="${round1(pr * 0.3)}" fill="#fff"/>`;
+    s += `<circle cx="${round1(x + dx + pr * 0.42)}" cy="${round1(y + dy + pr * 0.4)}" r="${round1(pr * 0.12)}" fill="#fff" opacity=".7"/>`;
   }
   return s;
 }
@@ -181,7 +213,7 @@ function drawEyes(kind, skin, ink) {
         .map(
           e =>
             eye(e, 42, [0, 17, 18]) +
-            `<path d="M${e.x - 45} ${e.y + 2} A45 45 0 0 1 ${e.x + 45} ${e.y + 2} Z" fill="${skin}"/>` +
+            lit(`<path d="M${e.x - 45} ${e.y + 2} A45 45 0 0 1 ${e.x + 45} ${e.y + 2} Z" fill="${skin}"/>`) +
             `<path d="M${e.x - 42} ${e.y + 2} H${e.x + 42}" stroke="${ink}" stroke-width="9" stroke-linecap="round"/>`
         )
         .join("");
@@ -191,7 +223,7 @@ function drawEyes(kind, skin, ink) {
       return [L, R]
         .map(
           ({ x, y }) =>
-            `<path d="M${x} ${y + 30} C${x - 52} ${y - 2} ${x - 32} ${y - 50} ${x} ${y - 22} C${x + 32} ${y - 50} ${x + 52} ${y - 2} ${x} ${y + 30} Z" fill="#ff4f7b"/>` +
+            lit(`<path d="M${x} ${y + 30} C${x - 52} ${y - 2} ${x - 32} ${y - 50} ${x} ${y - 22} C${x + 32} ${y - 50} ${x + 52} ${y - 2} ${x} ${y + 30} Z" fill="#ff4f7b"/>`) +
             `<circle cx="${x - 18}" cy="${y - 18}" r="7" fill="#fff" opacity=".7"/>`
         )
         .join("");
@@ -214,12 +246,12 @@ function drawMouth(kind, ink) {
     case "derp":
       return open(
         `M${x - 58} 344 C${x - 36} 398 ${x + 44} 406 ${x + 62} 338 C${x + 26} 356 ${x - 22} 358 ${x - 58} 344 Z`,
-        `<ellipse cx="${x + 10}" cy="390" rx="28" ry="19" fill="${TONGUE}"/>`
+        lit(`<ellipse cx="${x + 10}" cy="390" rx="28" ry="19" fill="${TONGUE}"/>`)
       );
     case "grin":
       return open(
         `M${x - 64} 338 Q${x} 430 ${x + 64} 338 Z`,
-        `<rect x="${x - 70}" y="330" width="140" height="22" fill="#fff"/><ellipse cx="${x}" cy="398" rx="32" ry="18" fill="${TONGUE}"/>`
+        `<rect x="${x - 70}" y="330" width="140" height="22" fill="#fff"/>` + lit(`<ellipse cx="${x}" cy="398" rx="32" ry="18" fill="${TONGUE}"/>`)
       );
     case "smile":
       return stroke(`M${x - 46} 346 Q${x} 388 ${x + 46} 346`, 13);
@@ -231,7 +263,7 @@ function drawMouth(kind, ink) {
       );
     case "blep":
       return (
-        `<path d="M${x - 15} 358 v14 a15 15 0 0 0 30 0 v-14 Z" fill="${TONGUE}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>` +
+        lit(`<path d="M${x - 15} 358 v14 a15 15 0 0 0 30 0 v-14 Z" fill="${TONGUE}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>`) +
         stroke(`M${x - 34} 350 Q${x} 374 ${x + 34} 350`, 11)
       );
     case "o":
@@ -243,7 +275,7 @@ function drawMouth(kind, ink) {
 
 // Hair and hats: [drawn behind the head, drawn over it].
 function drawHair(kind, c) {
-  const fill = d => `<path d="${d}" fill="${c}"/>`;
+  const fill = d => lit(`<path d="${d}" fill="${c}"/>`);
   const shade = (d, o = 0.16) => `<path d="${d}" fill="#000" opacity="${o}"/>`;
   switch (kind) {
     case "sprout":
@@ -266,17 +298,17 @@ function drawHair(kind, c) {
       let s = fill(cap(210));
       for (let a = -170; a <= -10; a += 20) {
         const [cx, cy] = headPoint(a, HEAD.r + 2);
-        s += `<circle cx="${cx}" cy="${cy}" r="36" fill="${c}"/>`;
+        s += lit(`<circle cx="${cx}" cy="${cy}" r="36" fill="${c}"/>`);
       }
       for (let x = 136; x <= 380; x += 48) {
-        s += `<circle cx="${x}" cy="206" r="22" fill="${c}"/>`;
+        s += lit(`<circle cx="${x}" cy="206" r="22" fill="${c}"/>`);
       }
       return ["", s];
     }
     case "mohawk":
       return ["", fill(spikes(-122, -58, 4, 64))];
     case "bun":
-      return ["", `<circle cx="256" cy="100" r="44" fill="${c}"/>` + fill(cap(204)) + shade("M234 140 h44 v10 h-44 Z", 0.2)];
+      return ["", lit(`<circle cx="256" cy="100" r="44" fill="${c}"/>`) + fill(cap(204)) + shade("M234 140 h44 v10 h-44 Z", 0.2)];
     case "long":
       return [
         fill(`M60 300 A196 196 0 0 1 452 300 L446 450 Q256 492 66 450 Z`),
@@ -290,10 +322,10 @@ function drawHair(kind, c) {
       return [
         "",
         fill(cap(214, 184)) +
-          `<rect x="${HEAD.x - 180}" y="192" width="360" height="46" rx="23" fill="${c}"/>` +
+          lit(`<rect x="${HEAD.x - 180}" y="192" width="360" height="46" rx="23" fill="${c}"/>`) +
           `<rect x="${HEAD.x - 180}" y="192" width="360" height="46" rx="23" fill="#000" opacity=".14"/>` +
           ribs +
-          `<circle cx="256" cy="96" r="30" fill="${c}"/><circle cx="256" cy="96" r="30" fill="#fff" opacity=".3"/>`,
+          lit(`<circle cx="256" cy="96" r="30" fill="${c}"/>`) + `<circle cx="256" cy="96" r="30" fill="#fff" opacity=".3"/>`,
       ];
     }
     case "cap":
@@ -303,26 +335,26 @@ function drawHair(kind, c) {
           `<path d="M256 104 V222" stroke="#000" stroke-opacity=".12" stroke-width="5"/>` +
           fill("M150 222 Q330 198 474 236 Q336 264 150 238 Z") +
           shade("M150 222 Q330 198 474 236 Q336 264 150 238 Z", 0.2) +
-          `<circle cx="256" cy="104" r="11" fill="${c}"/>`,
+          lit(`<circle cx="256" cy="104" r="11" fill="${c}"/>`),
       ];
     case "party":
       return [
         "",
         fill("M198 150 L256 24 L314 150 Q256 170 198 150 Z") +
           `<circle cx="246" cy="124" r="8" fill="#fff" opacity=".75"/><circle cx="272" cy="96" r="7" fill="#fff" opacity=".75"/><circle cx="262" cy="140" r="6" fill="#fff" opacity=".75"/>` +
-          `<circle cx="256" cy="24" r="17" fill="#ffd84d"/><circle cx="250" cy="18" r="5" fill="#fff" opacity=".6"/>`,
+          lit(`<circle cx="256" cy="24" r="17" fill="#ffd84d"/>`) + `<circle cx="250" cy="18" r="5" fill="#fff" opacity=".6"/>`,
       ];
     case "flower": {
       let petals = "";
       for (let a = 0; a < 360; a += 60) {
         petals += `<ellipse cx="192" cy="84" rx="19" ry="32" transform="rotate(${a} 192 116)" fill="#fff" stroke="${INK}" stroke-opacity=".12" stroke-width="3"/>`;
       }
-      return ["", `<path d="M214 142 Q224 128 240 122" fill="none" stroke="#5fae3e" stroke-width="9" stroke-linecap="round"/>` + petals + `<circle cx="192" cy="116" r="20" fill="#ffd43b"/>`];
+      return ["", `<path d="M214 142 Q224 128 240 122" fill="none" stroke="#5fae3e" stroke-width="9" stroke-linecap="round"/>` + petals + lit(`<circle cx="192" cy="116" r="20" fill="#ffd43b"/>`)];
     }
     case "crown":
       return [
         "",
-        `<path d="M168 150 L160 66 L208 108 L256 46 L304 108 L352 66 L344 150 Q256 168 168 150 Z" fill="#ffd43b" stroke="#d99a00" stroke-width="6" stroke-linejoin="round"/>` +
+        lit(`<path d="M168 150 L160 66 L208 108 L256 46 L304 108 L352 66 L344 150 Q256 168 168 150 Z" fill="#ffd43b" stroke="#d99a00" stroke-width="6" stroke-linejoin="round"/>`) +
           `<path d="M172 136 Q256 152 340 136" fill="none" stroke="#d99a00" stroke-width="5"/>` +
           `<circle cx="256" cy="120" r="12" fill="#ff5d7a"/><circle cx="206" cy="128" r="9" fill="#3b74f0"/><circle cx="306" cy="128" r="9" fill="#22bfa8"/>` +
           `<circle cx="160" cy="66" r="8" fill="#ffd43b"/><circle cx="256" cy="46" r="9" fill="#ffd43b"/><circle cx="352" cy="66" r="8" fill="#ffd43b"/>`,
@@ -331,7 +363,7 @@ function drawHair(kind, c) {
       return [
         "",
         fill("M176 150 Q232 92 250 8 Q300 30 338 150 Q256 170 176 150 Z") +
-          `<ellipse cx="256" cy="150" rx="150" ry="26" fill="${c}"/><ellipse cx="256" cy="150" rx="150" ry="26" fill="#000" opacity=".16"/>` +
+          lit(`<ellipse cx="256" cy="150" rx="150" ry="26" fill="${c}"/>`) + `<ellipse cx="256" cy="150" rx="150" ry="26" fill="#000" opacity=".16"/>` +
           `<path d="M242 74 l5 12 13 1 -10 8 3 13 -11 -7 -11 7 3 -13 -10 -8 13 -1 Z" fill="#ffd84d"/>` +
           `<circle cx="292" cy="112" r="6" fill="#ffd84d"/><circle cx="216" cy="122" r="5" fill="#ffd84d"/>`,
       ];
@@ -371,7 +403,7 @@ function drawExtras(kind) {
         [L, R]
           .map(
             e =>
-              `<rect x="${e.x - 56}" y="${e.y - 36}" width="112" height="80" rx="30" fill="#15161c"/>` +
+              lit(`<rect x="${e.x - 56}" y="${e.y - 36}" width="112" height="80" rx="30" fill="#15161c"/>`) +
               `<path d="M${e.x - 32} ${e.y - 14} l26 -12" stroke="#fff" stroke-opacity=".45" stroke-width="8" stroke-linecap="round"/>`
           )
           .join("") + `<path d="M${L.x + 56} ${L.y - 10} L${R.x - 56} ${R.y - 10}" stroke="#15161c" stroke-width="10"/>`,
@@ -410,12 +442,12 @@ function drawExtras(kind) {
       return [
         "",
         `<path d="M74 300 A182 182 0 0 1 438 300" fill="none" stroke="#2a2d3a" stroke-width="22" stroke-linecap="round"/>` +
-          `<rect x="50" y="244" width="52" height="100" rx="24" fill="#2a2d3a"/><rect x="410" y="244" width="52" height="100" rx="24" fill="#2a2d3a"/>` +
+          lit(`<rect x="50" y="244" width="52" height="100" rx="24" fill="#2a2d3a"/>`) + lit(`<rect x="410" y="244" width="52" height="100" rx="24" fill="#2a2d3a"/>`) +
           `<rect x="62" y="262" width="28" height="64" rx="14" fill="#2f6feb"/><rect x="422" y="262" width="28" height="64" rx="14" fill="#2f6feb"/>`,
       ];
     case "bowtie":
       return [
-        `<path d="M256 452 L188 420 Q176 452 188 484 Z M256 452 L324 420 Q336 452 324 484 Z" fill="#e8455b" stroke="${INK}" stroke-opacity=".25" stroke-width="5" stroke-linejoin="round"/>` +
+        lit(`<path d="M256 452 L188 420 Q176 452 188 484 Z M256 452 L324 420 Q336 452 324 484 Z" fill="#e8455b" stroke="${INK}" stroke-opacity=".25" stroke-width="5" stroke-linejoin="round"/>`) +
           `<rect x="238" y="436" width="36" height="32" rx="10" fill="#c92f45"/>`,
         "",
       ];
@@ -459,16 +491,19 @@ function draw(dork, size) {
   const { x, y, r } = HEAD;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">` +
+    LIGHT +
     backdrop(dork.backdrop) +
+    `<ellipse cx="${x}" cy="${y + r + 14}" rx="${r * 0.72}" ry="22" fill="url(#dork-floor)"/>` +
     hairBack +
-    `<circle cx="${x}" cy="${y}" r="${r}" fill="${skin}"/>` +
-    `<path d="M${x - r} ${y} A${r} ${r} 0 0 0 ${x + r} ${y} A${r} ${r - 22} 0 0 1 ${x - r} ${y} Z" fill="#000" opacity=".06"/>` +
-    `<ellipse cx="190" cy="180" rx="62" ry="34" transform="rotate(-28 190 180)" fill="#fff" opacity=".28"/>` +
+    lit(`<circle cx="${x}" cy="${y}" r="${r}" fill="${skin}"/>`) +
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#dork-bounce)"/>` +
+    `<ellipse cx="192" cy="184" rx="54" ry="30" transform="rotate(-28 192 184)" fill="url(#dork-gloss)" opacity=".55"/>` +
     `<circle cx="${x}" cy="${y}" r="${r - 3}" fill="none" stroke="${INK}" stroke-opacity=".08" stroke-width="6"/>` +
     CHEEKS.map(c => `<ellipse cx="${c.x}" cy="${c.y}" rx="24" ry="13" fill="${TONGUE}" opacity=".22"/>`).join("") +
     drawEyes(dork.eyes, skin, ink) +
     drawMouth(dork.mouth, ink) +
     onFace +
+    castShadow(hairFront) +
     hairFront +
     overHair +
     `</svg>`

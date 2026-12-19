@@ -13,6 +13,9 @@
         ]
       }
     ],
-    "events": [{ "name": "onForget", "type": "function", "parameters": [] }]
+    "events": [
+      { "name": "onForget", "type": "function", "parameters": [] },
+      { "name": "onAction", "type": "function", "parameters": [{ "name": "action", "type": "string" }] }
+    ]
   }
 ]

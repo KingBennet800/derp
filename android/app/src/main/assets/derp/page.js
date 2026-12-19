@@ -64,6 +64,8 @@
       done?.(message.value ?? null);
     } else if (message?.type === "calm") {
       globalThis.derpCalm?.();
+    } else if (message?.type === "swarm") {
+      browser.runtime.sendMessage({ type: "swarm" });
     }
   });
   globalThis.derpMemoryHost = {

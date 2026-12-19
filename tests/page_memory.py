@@ -3,8 +3,10 @@
 Derp, as installed: Derp runs headless under Marionette, with a test site of
 its own. Checks the built-in extension starts (with its experiment API), a
 page is remembered, a later visit shows what's new and offers your spot, your
-spot reaches Your devices, Calm this page's shortcut calms, clearing history
-forgets, and turning page memory off leaves pages alone.
+spot reaches Your devices, Calm this page's shortcut calms, ⋮ → Rebuild
+this page brings the swarm (and takes it away), Derp's built-in extensions
+are hidden, clearing history forgets, and turning page memory off leaves
+pages alone.
 
     python3 tests/page_memory.py     (after install.sh; Linux)
 """
@@ -152,10 +154,17 @@ def main():
         m.chrome('window.__spots = []; Services.obs.addObserver((s, t, data) => window.__spots.push(JSON.parse(data)), "derp-page-spot");')
 
         m.go(base + "/one.html")
-        time.sleep(3)
+        # (Scrolled once page memory has noted the page: it's watching by then.)
+        for _ in range(20):
+            if f"page {base}/one.html" in m.chrome(STORED, ID):
+                break
+            time.sleep(0.5)
         m.content("window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * 0.5)")
-        time.sleep(3)
-        spots = m.chrome("return window.__spots")
+        for _ in range(20):
+            spots = m.chrome("return window.__spots")
+            if spots:
+                break
+            time.sleep(0.5)
         check(any(s["url"].endswith("/one.html") and s["spot"] and 0.4 < s["spot"]["f"] < 0.6 for s in spots), "your spot reaches Derp")
         file_ = m.chrome("""
           const file = Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler).getSubstitution("derp").QueryInterface(Ci.nsIFileURL).file.clone();
@@ -189,6 +198,26 @@ def main():
                    spin: getComputedStyle(document.querySelector(".spin")).animationPlayState };
         """)
         check(calm == {"header": "static", "spin": "paused"}, f"Calm this page holds the page still ({calm})")
+
+        # ⋮ → Calm this page and Rebuild this page, after Find; Rebuild brings the swarm, and again takes it away.
+        items = m.chrome("""
+          const find = document.getElementById("appMenu-viewCache").content.querySelector("#appMenu-find-button2")
+            || document.getElementById("appMenu-find-button2");
+          return [find.nextElementSibling?.getAttribute("label"), find.nextElementSibling?.nextElementSibling?.getAttribute("label")];
+        """)
+        check(items == ["Calm this page", "Rebuild this page"], f"⋮ has Calm this page and Rebuild this page ({items})")
+        m.chrome('Services.obs.notifyObservers(null, "derp-page-action", "swarm");')
+        time.sleep(4)
+        check(m.content('return !!document.querySelector("swarm-rebuild")'), "Rebuild this page brings the swarm")
+        m.chrome('Services.obs.notifyObservers(null, "derp-page-action", "swarm");')
+        time.sleep(2)
+        check(not m.content('return !!document.querySelector("swarm-rebuild")'), "Rebuild this page again stops it")
+        hidden = m.chrome("""
+          const resolve = arguments[arguments.length - 1];
+          const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+          AddonManager.getAddonsByTypes(["extension"]).then(all => resolve(all.filter(a => a.id.endsWith("@kingbennet800.github.io")).map(a => a.hidden)));
+        """)
+        check(hidden == [True, True], f"Derp's built-in extensions are hidden ({hidden})")
 
         m.chrome('Services.obs.notifyObservers(null, "browser:purge-session-history");')
         time.sleep(1.5)

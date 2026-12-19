@@ -3,20 +3,35 @@
   "name": "Doodle’s look",
   "version": "2.2.0",
   "description": "Doodle’s look on its search results, from Google or DuckDuckGo, for Doodle searches only. Part of Derp.",
+  "hidden": true,
   "browser_specific_settings": {
-    "gecko": { "id": "doodle-look@kingbennet800.github.io" }
+    "gecko": {
+      "id": "doodle-look@kingbennet800.github.io"
+    }
   },
   "content_scripts": [
     {
-      "matches": ["https://www.google.com/search*"],
-      "js": ["doodle-page.js"],
-      "css": ["doodle-page.css"],
+      "matches": [
+        "https://www.google.com/search*"
+      ],
+      "js": [
+        "doodle-page.js"
+      ],
+      "css": [
+        "doodle-page.css"
+      ],
       "run_at": "document_end"
     },
     {
-      "matches": ["https://duckduckgo.com/*"],
-      "js": ["doodle-ddg.js"],
-      "css": ["doodle-ddg.css"],
+      "matches": [
+        "https://duckduckgo.com/*"
+      ],
+      "js": [
+        "doodle-ddg.js"
+      ],
+      "css": [
+        "doodle-ddg.css"
+      ],
       "run_at": "document_end"
     }
   ]

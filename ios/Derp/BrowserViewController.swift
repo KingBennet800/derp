@@ -414,6 +414,10 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
             action("Calm this page", "pause.circle", enabled: web) {
                 tab.webView?.__evaluateJavaScript("derpCalm()", inFrame: nil, in: Pages.world, completionHandler: nil)
             },
+            // Swarm Rebuild (from CursorCraft): a swarm of cursors rebuilds the page; again, and it stops.
+            action("Rebuild this page", "cursorarrow.rays", enabled: web) {
+                tab.webView?.__evaluateJavaScript(Pages.swarm, inFrame: nil, in: Pages.world, completionHandler: nil)
+            },
             action("Desktop site", "desktopcomputer", on: tab.desktop) { [weak self] in self?.browser.toggleDesktop(tab) },
             action("Your dork", "face.smiling") { [weak self] in self?.browser.openPage("dork.html") },
         ]

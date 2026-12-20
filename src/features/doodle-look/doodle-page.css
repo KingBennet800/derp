@@ -144,14 +144,18 @@ html[data-doodle] .doodle-home svg {
   height: 18px;
 }
 
-/* No Google AI and no Sign in: its AI Overview (with its follow-up
- * questions), AI Mode, and Google's Sign in all go. */
-html[data-doodle] .M8OgIe:has([data-scope-id="turn"]),
-html[data-doodle] #eKIzJc:has([data-scope-id="turn"]),
-html[data-doodle] [data-scope-id="turn"],
-html[data-doodle] #m-x-content,
-html[data-doodle] [role="listitem"]:has(a[href*="udm=50"]),
-html[data-doodle] a[href*="udm=50"],
+/* No Google AI, unless you've asked for AI answers (Settings → Doodle; the
+ * page is then marked data-doodle-ai): its AI Overview (with its follow-up
+ * questions) and AI Mode go. */
+html[data-doodle]:not([data-doodle-ai]) .M8OgIe:has([data-scope-id="turn"]),
+html[data-doodle]:not([data-doodle-ai]) #eKIzJc:has([data-scope-id="turn"]),
+html[data-doodle]:not([data-doodle-ai]) [data-scope-id="turn"],
+html[data-doodle]:not([data-doodle-ai]) #m-x-content,
+html[data-doodle]:not([data-doodle-ai]) [role="listitem"]:has(a[href*="udm=50"]),
+html[data-doodle]:not([data-doodle-ai]) a[href*="udm=50"] {
+  display: none !important;
+}
+/* And no Sign in. */
 html[data-doodle] a[href*="accounts.google.com/ServiceLogin"] {
   display: none !important;
 }

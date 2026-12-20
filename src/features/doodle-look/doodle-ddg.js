@@ -15,6 +15,9 @@
   const params = new URLSearchParams(location.search);
   const dark = params.get("kae") === "d";
   document.documentElement.dataset.doodle = dark ? "dark" : "light";
+  // AI answers, if you've asked for them (Settings → Doodle): otherwise Doodle
+  // asks DuckDuckGo for none (kbe=0&kbl=0), and doodle-ddg.css hides any left.
+  document.documentElement.toggleAttribute("data-doodle-ai", params.get("kbe") !== "0");
 
   // Light or dark, as Derp is: when that changes (or the page came in the
   // other colors), it comes again in Doodle's colors for now, once you're

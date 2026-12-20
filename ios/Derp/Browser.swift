@@ -486,7 +486,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return load(tab, text)
         }
         if main && !newWindow && !history && (scheme == "http" || scheme == "https") {
-            if let duck = Address.doodleOnDuck(url, dark: ui?.dark ?? false) {
+            if let duck = Address.doodleAddress(url, dark: ui?.dark ?? false) {
                 decisionHandler(.cancel, preferences)
                 return load(tab, duck)
             }

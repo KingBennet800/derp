@@ -7,6 +7,10 @@ import Foundation
 let doodleLight = "k9=2f6feb&kaa=7a52c7&kx=0f8a74"
 let doodleDark = "kae=d&k9=86b1ff&kaa=a98bf0&kx=34c6a0"
 let doodleDuck = "https://duckduckgo.com/?q=%s&\(doodleLight)&kt=system-ui&ka=system-ui"
+// No AI on DuckDuckGo (no AI-assisted answers, no AI "Explore More"), unless
+// you've asked for AI answers (⋯ → Search engine → Show AI answers); Google's
+// Doodle searches then say doodleai=1 instead (DDG_NO_AI in DerpDoodle.sys.mjs).
+let doodleNoAI = "kbe=0&kbl=0"
 
 /// Where Doodle's results come from: picked when you first start Derp (right
 /// after making your dork), or later in ⋯ → Search engine.
@@ -22,6 +26,12 @@ enum DoodleResults: String, CaseIterable {
 
     /// Whether you've picked Doodle's results (when first starting Derp).
     static var picked: Bool { Prefs.store.string(forKey: "doodle") != nil }
+
+    /// Whether Doodle shows Google's and DuckDuckGo's AI answers (not until you ask).
+    static var ai: Bool {
+        get { Prefs.bool("doodleAI") }
+        set { Prefs.set("doodleAI", newValue) }
+    }
 }
 
 enum Engine: String, CaseIterable {
@@ -62,13 +72,14 @@ enum Engine: String, CaseIterable {
     }
 
     /// A search for [encoded] (already URL-encoded); Doodle's gets [doodle]'s
-    /// results, on DuckDuckGo dark or not as Derp is ([dark]).
-    func search(_ encoded: String, doodle: DoodleResults = .google, dark: Bool = false) -> String {
+    /// results, on DuckDuckGo dark or not as Derp is ([dark]), with AI
+    /// answers only if [ai].
+    func search(_ encoded: String, doodle: DoodleResults = .google, dark: Bool = false, ai: Bool = false) -> String {
         if self == .doodle && doodle == .duckduckgo {
-            let url = doodleDuck.replacingOccurrences(of: "%s", with: encoded)
+            let url = doodleDuck.replacingOccurrences(of: "%s", with: encoded) + (ai ? "" : "&\(doodleNoAI)")
             return dark ? url.replacingOccurrences(of: doodleLight, with: doodleDark) : url
         }
-        return template.replacingOccurrences(of: "%s", with: encoded)
+        return template.replacingOccurrences(of: "%s", with: encoded) + (self == .doodle && ai ? "&doodleai=1" : "")
     }
 
     /// The words searched for, if [url] is a search on this engine.
@@ -91,7 +102,7 @@ enum Address {
     }
 
     /// Text from the address bar: a web address, or a search.
-    static func toURL(_ input: String, engine: Engine = .current, doodle: DoodleResults = .current, dark: Bool = false) -> String {
+    static func toURL(_ input: String, engine: Engine = .current, doodle: DoodleResults = .current, dark: Bool = false, ai: Bool = DoodleResults.ai) -> String {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.range(of: "^(https?|about|file|data|view-source|derp):", options: [.regularExpression, .caseInsensitive]) != nil {
             return text
@@ -106,17 +117,19 @@ enum Address {
         if !text.contains(" "), text.range(of: "^((\\d{1,3}\\.){3}\\d{1,3}|\\[[0-9a-fA-F:.]+\\])(:\\d+)?(/.*)?$", options: .regularExpression) != nil {
             return "http://" + text
         }
-        return engine.search(encode(text), doodle: doodle, dark: dark)
+        return engine.search(encode(text), doodle: doodle, dark: dark, ai: ai)
     }
 
-    /// With DuckDuckGo picked for Doodle, a Doodle search on Google (from
-    /// Doodle's home page, say) goes to DuckDuckGo instead.
-    static func doodleOnDuck(_ url: URL, doodle: DoodleResults = .current, dark: Bool = false) -> String? {
-        guard doodle == .duckduckgo, url.host == "www.google.com", url.path == "/search" else { return nil }
+    /// A Doodle search on Google (from Doodle's home page, say) goes where
+    /// yours do: to DuckDuckGo, with DuckDuckGo picked for Doodle, and with AI
+    /// answers or not, as you've set.
+    static func doodleAddress(_ url: URL, doodle: DoodleResults = .current, dark: Bool = false, ai: Bool = DoodleResults.ai) -> String? {
+        guard url.host == "www.google.com", url.path == "/search" else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.contains(where: { $0.name == "doodle" && $0.value == "1" }) else { return nil }
+        if doodle == .google && items.contains(where: { $0.name == "doodleai" && $0.value == "1" }) == ai { return nil }
         let q = items.first { $0.name == "q" }?.value ?? ""
-        return Engine.doodle.search(encode(q), doodle: doodle, dark: dark)
+        return Engine.doodle.search(encode(q), doodle: doodle, dark: dark, ai: ai)
     }
 
     static func isWeb(_ url: String) -> Bool {

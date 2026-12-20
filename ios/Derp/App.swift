@@ -115,7 +115,7 @@ final class DerpApp {
             // A search or a web address, never one of Derp's own pages.
             let q = item("q") ?? ""
             let target = Address.toURL(q, dark: window.dark)
-            window.browser.newTab(Address.isWeb(target) ? target : Engine.current.search(Address.encode(q), doodle: .current, dark: window.dark),
+            window.browser.newTab(Address.isWeb(target) ? target : Engine.current.search(Address.encode(q), doodle: .current, dark: window.dark, ai: DoodleResults.ai),
                                   private: isPrivate)
         case "new-tab":
             window.browser.newTab(nil, private: isPrivate)

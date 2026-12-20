@@ -436,7 +436,15 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
                 }
             } + Engine.allCases.filter { $0 != .doodle }.map { engine in
                 action(engine.label, on: Engine.current == engine) { Engine.current = engine }
-            })
+            } + [
+                // Google's AI Overview and DuckDuckGo's AI answers in Doodle: hidden until you ask.
+                UIMenu(options: .displayInline, children: [
+                    action("Show AI answers in Doodle", on: DoodleResults.ai) { [weak self] in
+                        DoodleResults.ai.toggle()
+                        self?.toast(DoodleResults.ai ? "Doodle shows AI answers: Google’s AI Overview, DuckDuckGo’s Search Assist" : "No AI answers in Doodle")
+                    },
+                ]),
+            ])
         let looks = UIMenu(title: "Look", subtitle: Look.current.label, image: UIImage(systemName: "paintpalette"), children: Look.allCases.map { look in
             action(look.label, on: Look.current == look) { [weak self] in
                 Look.current = look

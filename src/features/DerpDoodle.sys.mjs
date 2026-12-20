@@ -17,6 +17,11 @@ const HTML = "http://www.w3.org/1999/xhtml";
 // same (Browser.kt).
 export const DDG_LIGHT = "k9=2f6feb&kaa=7a52c7&kx=0f8a74";
 export const DDG_DARK = "kae=d&k9=86b1ff&kaa=a98bf0&kx=34c6a0";
+// DuckDuckGo's settings for no AI: no AI-assisted answers (kbe) and no AI
+// "Explore More" (kbl). Doodle sends them unless you've asked for AI answers
+// (Settings → Doodle); then Google's addresses say doodleai=1 instead, for
+// Doodle's look (doodle-page.js), which otherwise hides Google's AI Overview.
+export const DDG_NO_AI = "kbe=0&kbl=0";
 
 /** Doodle's logo (brand/doodle.svg). */
 const LOGO =
@@ -36,6 +41,8 @@ const LOGO =
 export const DerpDoodle = {
   // "google" or "duckduckgo": where Doodle's results come from.
   PREF: "derp.doodle.results",
+  // Whether Doodle shows Google's and DuckDuckGo's AI answers (off: no AI).
+  AI_PREF: "derp.doodle.ai",
   MADE_PREF: "derp.dork.made",
 
   init({ cssURL }) {
@@ -65,6 +72,10 @@ export const DerpDoodle = {
     return Services.prefs.getStringPref(this.PREF, "google") === "duckduckgo" ? "duckduckgo" : "google";
   },
 
+  get ai() {
+    return Services.prefs.getBoolPref(this.AI_PREF, false);
+  },
+
   get picked() {
     return Services.prefs.prefHasUserValue(this.PREF);
   },
@@ -77,7 +88,7 @@ export const DerpDoodle = {
 
   /** A Doodle search on DuckDuckGo for [query]. */
   duckURL(query) {
-    return `https://duckduckgo.com/?q=${encodeURIComponent(query)}&${this.dark() ? DDG_DARK : DDG_LIGHT}&kt=system-ui&ka=system-ui`;
+    return `https://duckduckgo.com/?q=${encodeURIComponent(query)}&${this.dark() ? DDG_DARK : DDG_LIGHT}&kt=system-ui&ka=system-ui${this.ai ? "" : `&${DDG_NO_AI}`}`;
   },
 
   observe(subject) {
@@ -92,10 +103,25 @@ export const DerpDoodle = {
       return;
     }
     if (host === "duckduckgo.com") {
-      // A Doodle search on DuckDuckGo, in the colors for Derp's theme now.
+      // A Doodle search on DuckDuckGo, in the colors for Derp's theme now,
+      // and with AI answers or not, as you've set.
       const [from, to] = this.dark() ? [DDG_LIGHT, DDG_DARK] : [DDG_DARK, DDG_LIGHT];
-      if (page && url.search.includes(from)) {
-        channel.redirectTo(Services.io.newURI(channel.URI.spec.replace(from, to)));
+      if (!page || !(url.search.includes(from) || url.search.includes(to))) {
+        return;
+      }
+      const recolor = url.search.includes(from);
+      const reAI = (url.searchParams.get("kbe") === "0") === this.ai;
+      if (recolor || reAI) {
+        const wanted = URL.parse(channel.URI.spec.replace(from, to));
+        if (reAI && this.ai) {
+          wanted.searchParams.delete("kbe");
+          wanted.searchParams.delete("kbl");
+        } else if (reAI) {
+          for (const [name, value] of new URLSearchParams(DDG_NO_AI)) {
+            wanted.searchParams.set(name, value);
+          }
+        }
+        channel.redirectTo(Services.io.newURI(wanted.href));
       }
       return;
     }
@@ -109,6 +135,16 @@ export const DerpDoodle = {
         channel.redirectTo(Services.io.newURI(`https://duckduckgo.com/ac/?q=${encodeURIComponent(query)}&type=list`));
         return;
       }
+    }
+    // A Doodle search on Google says doodleai=1 when you've asked for AI answers.
+    if (page && url.pathname === "/search" && url.searchParams.get("doodle") === "1" && (url.searchParams.get("doodleai") === "1") !== this.ai) {
+      if (this.ai) {
+        url.searchParams.set("doodleai", "1");
+      } else {
+        url.searchParams.delete("doodleai");
+      }
+      channel.redirectTo(Services.io.newURI(url.href));
+      return;
     }
     if (page) {
       channel.setRequestHeader("Sec-CH-Prefers-Color-Scheme", this.dark() ? "dark" : "light", false);

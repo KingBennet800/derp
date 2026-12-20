@@ -219,6 +219,24 @@ def main():
         """)
         check(hidden == [True, True], f"Derp's built-in extensions are hidden ({hidden})")
 
+        # Settings → Derp draws (an unregistered pref leaves the whole page blank),
+        # with page memory's setting and Doodle's AI answers (off) in it.
+        m.go("about:preferences#derp")
+        time.sleep(4)
+        shown = m.content("""
+          const deep = (root, sel) => {
+            const found = root.querySelector(sel);
+            if (found) return found;
+            for (const el of root.querySelectorAll("*")) {
+              const inner = el.shadowRoot && deep(el.shadowRoot, sel);
+              if (inner) return inner;
+            }
+            return null;
+          };
+          return [deep(document, "#derpPageMemory")?.checked, deep(document, "#derpDoodleAI")?.checked];
+        """)
+        check(shown == [True, False], f"Settings → Derp has Page memory (on) and Doodle's AI answers (off) ({shown})")
+
         m.chrome('Services.obs.notifyObservers(null, "browser:purge-session-history");')
         time.sleep(1.5)
         left = m.chrome(STORED, ID)

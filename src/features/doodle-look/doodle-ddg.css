@@ -171,14 +171,18 @@ html[data-doodle] [data-testid="web-vertical"] nav::after {
   background-image: linear-gradient(90deg, transparent, var(--doodle-bg)) !important;
 }
 
-/* No AI here either (as on Google): DuckDuckGo's Search Assist, Duck.ai,
- * answers with DuckAssist in them, and its AI-written "Explore More". */
-html[data-doodle] li[data-layout="explore_more"],
-html[data-doodle] nav li:has(a[data-assist-icon-trigger]),
-html[data-doodle] [data-assist-icon-trigger],
-html[data-doodle] nav li:has(a[href*="ia=chat"]),
-html[data-doodle] li:has(> a[href^="https://duck.ai"]),
-html[data-doodle] li[data-layout]:has([data-testid^="duckassist"]) {
+/* No AI here either (as on Google), unless you've asked for AI answers
+ * (Settings → Doodle): Doodle asks DuckDuckGo for none (kbe=0&kbl=0), and,
+ * in case some still comes, its Search Assist, Duck.ai and its Ask button,
+ * DuckAssist's answer (in its own row of results) and its AI-written
+ * "Explore More" go. */
+html[data-doodle]:not([data-doodle-ai]) li[data-layout="explore_more"],
+html[data-doodle]:not([data-doodle-ai]) nav li:has(a[data-assist-icon-trigger]),
+html[data-doodle]:not([data-doodle-ai]) [data-assist-icon-trigger],
+html[data-doodle]:not([data-doodle-ai]) nav li:has(a[href*="ia=chat"]),
+html[data-doodle]:not([data-doodle-ai]) li:has(> a[href^="https://duck.ai"]),
+html[data-doodle]:not([data-doodle-ai]) li:has([data-testid^="duckassist"]),
+html[data-doodle]:not([data-doodle-ai]) [data-testid="ask"] {
   display: none !important;
 }
 

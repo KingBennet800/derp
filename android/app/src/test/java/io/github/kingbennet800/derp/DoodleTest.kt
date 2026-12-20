@@ -19,14 +19,19 @@ class DoodleTest {
         assertEquals("https://www.google.com/search?q=googly%20eyes&doodle=1", Engine.DOODLE.search("googly%20eyes"))
         assertEquals("https://www.google.com/search?q=googly%20eyes&doodle=1", Engine.DOODLE.search("googly%20eyes", DoodleResults.GOOGLE, dark = true))
         assertEquals("https://www.google.com/search?q=duck", Engine.GOOGLE.search("duck"))
+        // AI answers, when you ask for them; other engines aren't Doodle.
+        assertEquals("https://www.google.com/search?q=duck&doodle=1&doodleai=1", Engine.DOODLE.search("duck", ai = true))
+        assertEquals("https://www.google.com/search?q=duck", Engine.GOOGLE.search("duck", ai = true))
     }
 
     @Test
     fun searchesDuckDuckGoInDerpsColors() {
         val light = Engine.DOODLE.search("googly%20eyes", DoodleResults.DUCKDUCKGO, dark = false)
-        assertEquals("https://duckduckgo.com/?q=googly%20eyes&$DOODLE_LIGHT&kt=system-ui&ka=system-ui", light)
+        assertEquals("https://duckduckgo.com/?q=googly%20eyes&$DOODLE_LIGHT&kt=system-ui&ka=system-ui&kbe=0&kbl=0", light)
         val dark = Engine.DOODLE.search("googly%20eyes", DoodleResults.DUCKDUCKGO, dark = true)
-        assertEquals("https://duckduckgo.com/?q=googly%20eyes&$DOODLE_DARK&kt=system-ui&ka=system-ui", dark)
+        assertEquals("https://duckduckgo.com/?q=googly%20eyes&$DOODLE_DARK&kt=system-ui&ka=system-ui&kbe=0&kbl=0", dark)
+        // With AI answers asked for, DuckDuckGo isn't told no.
+        assertEquals("https://duckduckgo.com/?q=duck&$DOODLE_LIGHT&kt=system-ui&ka=system-ui", Engine.DOODLE.search("duck", DoodleResults.DUCKDUCKGO, ai = true))
         // Other engines aren't Doodle.
         assertEquals("https://duckduckgo.com/?q=duck", Engine.DUCKDUCKGO.search("duck", DoodleResults.DUCKDUCKGO, dark = true))
     }
@@ -36,6 +41,7 @@ class DoodleTest {
         val desktop = File(repo, "src/features/DerpDoodle.sys.mjs").readText()
         assertTrue("DerpDoodle has Doodle's light colors", desktop.contains("DDG_LIGHT = \"$DOODLE_LIGHT\""))
         assertTrue("DerpDoodle has Doodle's dark colors", desktop.contains("DDG_DARK = \"$DOODLE_DARK\""))
+        assertTrue("DerpDoodle asks DuckDuckGo for no AI the same way", desktop.contains("DDG_NO_AI = \"$DOODLE_NO_AI\""))
         val look = File(repo, "src/features/doodle-look/doodle-ddg.js").readText()
         assertTrue("doodle-ddg.js has Doodle's light colors", look.contains("LIGHT = \"$DOODLE_LIGHT\""))
         assertTrue("doodle-ddg.js has Doodle's dark colors", look.contains("DARK = \"$DOODLE_DARK\""))

@@ -1,5 +1,19 @@
 [
   {
+    "version": "2.6.0",
+    "title": "AI answers, your call",
+    "items": [
+      {
+        "icon": "🙈",
+        "title": "AI answers in Doodle, only if you want them",
+        "text": "Doodle leaves out Google’s AI Overview and DuckDuckGo’s AI answers. If you’d like them back, turn them on.",
+        "desktop": "Settings → Derp → Doodle → Show AI answers",
+        "android": "⋮ → AI answers in Doodle",
+        "ios": "⋯ → Search engine → Show AI answers in Doodle"
+      }
+    ]
+  },
+  {
     "version": "2.5.0",
     "title": "Rebuild this page",
     "items": [

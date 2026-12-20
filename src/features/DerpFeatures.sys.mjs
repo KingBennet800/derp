@@ -189,16 +189,66 @@ const Doodle = {
 };
 
 // Page memory (page-memory/): what's new on a page since you last looked,
-// picking up where you left off (Settings → Derp → Page memory), and Calm this
-// page. Your spot in open tabs goes to Your devices (DerpPair).
+// picking up where you left off (Settings → Derp → Page memory), and, in the
+// ⋮ menu after Find, Calm this page and Rebuild this page (Swarm Rebuild,
+// from CursorCraft). Your spot in open tabs goes to Your devices (DerpPair).
+// It's a built-in extension, hidden: these are Derp's, not add-ons.
 const PageMemory = {
+  // CursorCraft, if you'd installed it: Derp has its Swarm Rebuild built in now.
+  CURSORCRAFT: "cursorcraft@sabbu.addons",
+  ITEMS: [
+    ["derp-calm-page", "Calm this page", "calm", "Alt+Shift+C"],
+    ["derp-swarm-page", "Rebuild this page", "swarm", "Alt+Shift+S"],
+  ],
   init() {
     installBuiltin({
       id: "page-memory@kingbennet800.github.io",
       folder: "page-memory",
-      files: ["manifest.json", "schema.json", "api.js", "background.js", "desktop.js", "memory.js", "calm.js"],
+      files: ["manifest.json", "schema.json", "api.js", "background.js", "desktop.js", "memory.js", "calm.js", "swarm.js"],
       pref: "derp.memory.installed",
     }).catch(e => console.error("Page memory didn't install:", e));
+    if (!Services.prefs.getBoolPref("derp.swarm.builtIn", false)) {
+      const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+      AddonManager.getAddonByID(this.CURSORCRAFT)
+        .then(addon => addon?.uninstall())
+        .then(() => Services.prefs.setBoolPref("derp.swarm.builtIn", true))
+        .catch(e => console.error("CursorCraft didn't make way for Swarm Rebuild:", e));
+    }
+    Services.obs.addObserver(win => this.addItems(win), "browser-delayed-startup-finished");
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      this.addItems(win);
+    }
+  },
+  /** ⋮ → Calm this page and Rebuild this page, after Find (on web pages; greyed out elsewhere). */
+  addItems(win) {
+    const doc = win.document;
+    const root = doc.getElementById("appMenu-viewCache")?.content ?? doc;
+    const find = root.querySelector("#appMenu-find-button2") ?? doc.getElementById("appMenu-find-button2");
+    if (!find || find.parentNode.querySelector("#derp-calm-page")) {
+      return;
+    }
+    let after = find;
+    for (const [id, label, action, keys] of this.ITEMS) {
+      const button = doc.createXULElement("toolbarbutton");
+      button.id = id;
+      button.className = "subviewbutton";
+      button.setAttribute("label", label);
+      button.setAttribute("shortcut", keys);
+      button.addEventListener("command", () => {
+        win.PanelUI.hide();
+        Services.obs.notifyObservers(null, "derp-page-action", action);
+      });
+      after.after(button);
+      after = button;
+    }
+    const web = () => /^(https?|file)$/.test(win.gBrowser.currentURI?.scheme ?? "");
+    win.addEventListener("ViewShowing", e => {
+      if (e.target.id === "appMenu-mainView") {
+        for (const [id] of this.ITEMS) {
+          e.target.querySelector(`#${id}`)?.toggleAttribute("disabled", !web());
+        }
+      }
+    });
   },
 };
 

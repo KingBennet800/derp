@@ -1132,6 +1132,7 @@ class MainActivity : Activity() {
         item("Add to home screen", enabled = browser.isWebPage(tab)) { addToHome(tab) }
         item("Screenshot with stickers", enabled = browser.isWebPage(tab)) { screenshotStickers(tab) }
         item("Calm this page", enabled = browser.isWebPage(tab)) { calm(tab) }
+        item("Rebuild this page", enabled = browser.isWebPage(tab)) { rebuild(tab) }
         item("Desktop site", if (tab.desktop) "On" else "Off") { browser.toggleDesktop(tab) }
         item("Your dork") { browser.openDork() }
         divider()
@@ -1343,6 +1344,12 @@ class MainActivity : Activity() {
     private fun calm(tab: Tab) {
         val page = tab.page ?: return Toast.makeText(this, "This page can't be calmed yet; try again once it's loaded", Toast.LENGTH_SHORT).show()
         page.postMessage(JSONObject().put("type", "calm"))
+    }
+
+    /** Rebuild this page: a swarm of cursors rebuilds it (Swarm Rebuild, from CursorCraft); again, and it stops. */
+    private fun rebuild(tab: Tab) {
+        val page = tab.page ?: return Toast.makeText(this, "This page can't be rebuilt yet; try again once it's loaded", Toast.LENGTH_SHORT).show()
+        page.postMessage(JSONObject().put("type", "swarm"))
     }
 
     /** Page memory: what's new since you last looked, and picking up where you left off. */

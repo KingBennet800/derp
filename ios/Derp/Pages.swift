@@ -47,6 +47,9 @@ final class Pages: NSObject, WKURLSchemeHandler {
         (Bundle.main.url(forResource: name, withExtension: "js").flatMap { try? String(contentsOf: $0) }) ?? ""
     }
 
+    /// Swarm Rebuild (swarm.js, from CursorCraft), for ⋯ → Rebuild this page.
+    static let swarm = shared("swarm.js")
+
     private static func shared(_ name: String) -> String {
         (try? String(contentsOf: Bundle.main.bundleURL.appendingPathComponent("pages/" + name))) ?? ""
     }

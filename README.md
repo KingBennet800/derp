@@ -230,17 +230,25 @@ Things no other browser does, on your computer, Android, iPhone and iPad:
   your paired devices, so **Your devices** opens a tab from your computer on
   your phone (or the other way round) right where you were reading (with a
   text fragment, `#:~:text=`).
-- **Calm this page** (desktop: right-click a page, or Alt+Shift+C; phones:
-  ⋮/⋯ → Calm this page). Animations and transitions stop, videos and sound
+- **Calm this page** (⋮/⋯ → Calm this page; desktop also right-click a page,
+  or Alt+Shift+C). Animations and transitions stop, videos and sound
   pause, animated pictures freeze, sticky headers stay put, and chat bubbles
   and bars along the bottom step aside. Again, and it's as it was.
+
+- **Rebuild this page** (⋮/⋯ → Rebuild this page; desktop also
+  Alt+Shift+S): a swarm of named cursors wipes the page and rebuilds it live,
+  typing its text, drawing its boxes and snapping to guides. Again, and it
+  stops. It's Swarm Rebuild from [CursorCraft: Live Swarm Rebuild](https://github.com/S488U/cursor-craft)
+  by S488U (MIT), a port of Joel Califa and Dhvanil Patel's Swarm Rebuild,
+  built in unchanged (`src/features/page-memory/swarm.js`, with its license).
 
 Page memory keeps, for each page, when you last looked, a short hash of each
 paragraph (never the text) and your spot: on that device only, never for
 private tabs, at most 1000 pages on a computer (500 on a phone), and cleared
 with your history. Turn it off in Settings → Derp → Page memory (⋮/⋯ → Page
 memory on phones). The scripts are shared by all three
-(`src/features/page-memory/`): on desktop they're a small built-in extension.
+(`src/features/page-memory/`): on desktop they're a small built-in extension,
+hidden like Doodle's look, since they're Derp's features rather than add-ons.
 
 ## Features Firefox users keep asking for
 

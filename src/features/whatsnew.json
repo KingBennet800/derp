@@ -1,5 +1,19 @@
 [
   {
+    "version": "2.5.0",
+    "title": "Rebuild this page",
+    "items": [
+      {
+        "icon": "🖱️",
+        "title": "Rebuild this page",
+        "text": "A swarm of cursors wipes the page and rebuilds it live, typing, drawing and lining things up. Swarm Rebuild, from CursorCraft, now built into Derp.",
+        "desktop": "⋮ → Rebuild this page, or Alt+Shift+S",
+        "android": "⋮ → Rebuild this page",
+        "ios": "⋯ → Rebuild this page"
+      }
+    ]
+  },
+  {
     "version": "2.4.0",
     "title": "Derp remembers pages for you",
     "items": [

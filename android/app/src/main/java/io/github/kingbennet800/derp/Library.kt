@@ -8,9 +8,10 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Your bookmarks and history (and the passwords table Logins keeps), in one
- * database on this device. Nothing here leaves it. */
-class Library(context: Context) : SQLiteOpenHelper(context, "derp.db", null, 1) {
+/** Your bookmarks and history (and the passwords and 2FA codes tables Logins
+ * and Codes keep), in one database on this device. Only Your devices and
+ * backups, encrypted, take any of it elsewhere. */
+class Library(context: Context) : SQLiteOpenHelper(context, "derp.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE bookmarks (url TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', added INTEGER NOT NULL)")
@@ -24,9 +25,21 @@ class Library(context: Context) : SQLiteOpenHelper(context, "derp.db", null, 1) 
             "CREATE TABLE logins (guid TEXT PRIMARY KEY, origin TEXT NOT NULL, form_action TEXT, realm TEXT, " +
                 "username TEXT NOT NULL DEFAULT '', password TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL)",
         )
+        createCodes(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createCodes(db)
+    }
+
+    /** 2FA codes (version 2): the key is encrypted (Vault). */
+    private fun createCodes(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE codes (origin TEXT NOT NULL, account TEXT NOT NULL DEFAULT '', issuer TEXT NOT NULL DEFAULT '', " +
+                "secret TEXT NOT NULL, digits INTEGER NOT NULL, period INTEGER NOT NULL, algorithm TEXT NOT NULL, " +
+                "added INTEGER NOT NULL, PRIMARY KEY (origin, account))",
+        )
+    }
 
     // ── Bookmarks ──────────────────────────────────────────────────────────
 
@@ -153,6 +166,64 @@ class Library(context: Context) : SQLiteOpenHelper(context, "derp.db", null, 1) 
 
     fun forget(url: String) {
         writableDatabase.delete("history", "url = ?", arrayOf(url))
+    }
+
+    // ── History, for Your devices ──────────────────────────────────────────
+
+    class Visit(val url: String, val title: String, val at: Long)
+
+    /** Each page's latest visit since [since], newest first. */
+    fun recentVisits(since: Long, limit: Int): List<Visit> {
+        val visits = mutableListOf<Visit>()
+        readableDatabase.rawQuery(
+            "SELECT url, MAX(visited) AS at, (SELECT title FROM history h2 WHERE h2.url = history.url ORDER BY visited DESC LIMIT 1) " +
+                "FROM history WHERE visited > ? GROUP BY url ORDER BY at DESC LIMIT $limit",
+            arrayOf(since.toString()),
+        ).use { c ->
+            while (c.moveToNext()) visits += Visit(c.getString(0), c.getString(2).orEmpty(), c.getLong(1))
+        }
+        return visits
+    }
+
+    /** Visits from your other devices, at their own times. */
+    fun addVisits(visits: List<Visit>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (visit in visits) {
+                db.insert("history", null, ContentValues().apply {
+                    put("url", visit.url)
+                    put("title", visit.title)
+                    put("visited", visit.at)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Which of [urls] you've visited here after [at]. */
+    fun visitedSince(urls: Collection<String>, at: Long): Set<String> {
+        val found = mutableSetOf<String>()
+        for (chunk in urls.chunked(100)) {
+            val marks = chunk.joinToString(",") { "?" }
+            readableDatabase.rawQuery(
+                "SELECT DISTINCT url FROM history WHERE visited > ? AND url IN ($marks)", arrayOf(at.toString()) + chunk,
+            ).use { c -> while (c.moveToNext()) found += c.getString(0) }
+        }
+        return found
+    }
+
+    fun forgetAll(urls: Collection<String>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            urls.forEach { db.delete("history", "url = ?", arrayOf(it)) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun clearHistory() {

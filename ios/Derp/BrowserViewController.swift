@@ -425,6 +425,11 @@ final class BrowserViewController: UIViewController, BrowserUI, UITextFieldDeleg
             action("Bookmarks", "book") { [weak self] in self?.browser.openPage("bookmarks.html") },
             action("History", "clock") { [weak self] in self?.browser.openPage("history.html") },
             action("Passwords", "key") { [weak self] in self?.browser.openPage("passwords.html") },
+            // 2FA codes: on a web page, the page offers to add one for its site.
+            action("2FA codes", "lock.rotation") { [weak self] in
+                let site = web ? Codes.site(tab.url).flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } : nil
+                self?.browser.openPage("passwords.html" + (site.map { "?site=" + $0 } ?? "") + "#codes")
+            },
             action("Import data", "square.and.arrow.down") { [weak self] in self?.browser.openPage("import.html") },
             action("Your devices", "laptopcomputer.and.iphone", subtitle: app.pairing.paired ? "Paired" : nil) { [weak self] in self?.browser.openPage("devices.html") },
         ]

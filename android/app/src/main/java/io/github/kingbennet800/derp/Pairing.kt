@@ -30,15 +30,31 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Your devices: Derp on this phone paired with Derp on your computer, sharing
- * bookmarks, passwords and open tabs, end-to-end encrypted, with no account.
+ * bookmarks, passwords, 2FA codes, history and open tabs, end-to-end
+ * encrypted, with no account.
  * Desktop Derp shows a QR code; its link, opened here, pairs. The protocol is
  * desktop Derp's (src/features/DerpPair.sys.mjs; tests/pairing.py has it in
  * Python): keys come from the shared secret, each device keeps one encrypted
  * snapshot on a relay that can't read them, and the newest change to anything
  * wins. The ledger keeps a keyed hash of each password, never the password;
- * the secret itself is kept encrypted with a key in Android's keystore. */
+ * the secret itself is kept encrypted with a key in Android's keystore.
+ *
+ * History goes as each device's own visits of the last month, and when its
+ * history was last cleared; each device remembers which visits came from which
+ * device, so it never sends them back, and clearing history on one device
+ * clears what it gave the others. */
 class Pairing(private val app: DerpApp) {
     private val file = File(app.filesDir, "devices.json")
+    private val prefs = app.getSharedPreferences("browser", android.content.Context.MODE_PRIVATE)
+
+    /** Your devices shares the last month's history too (the Your devices page's switch). */
+    var sharesHistory: Boolean
+        get() = prefs.getBoolean("pairHistory", true)
+        set(value) {
+            prefs.edit().putBoolean("pairHistory", value).apply()
+            publish()
+            changed()
+        }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val tick = Runnable { syncSoon(0) }
@@ -125,7 +141,9 @@ class Pairing(private val app: DerpApp) {
                 .put("secret", Locker.seal(secret))
                 .put("relay", relay)
                 .put("device", hex(ByteArray(16).also { SecureRandom().nextBytes(it) }))
-                .put("ledger", JSONObject().put("bookmarks", JSONObject()).put("logins", JSONObject()))
+                .put("ledger", JSONObject().put("bookmarks", JSONObject()).put("logins", JSONObject()).put("codes", JSONObject()))
+                .put("imported", JSONObject())
+                .put("cleared", 0L)
                 .put("devices", JSONObject())
             keys = Keys(secret)
             save()
@@ -164,15 +182,39 @@ class Pairing(private val app: DerpApp) {
 
     // ── Syncing (on the worker thread) ─────────────────────────────────────
 
-    private class Local(val bookmarks: MutableMap<String, String>, val logins: MutableMap<String, Logins.Synced>)
+    private class Local(
+        val bookmarks: MutableMap<String, String>,
+        val logins: MutableMap<String, Logins.Synced>,
+        val codes: MutableMap<String, Codes.Code>,
+        val history: JSONArray?,
+    )
+
+    /** You cleared your history here: what came from your other devices went too. */
+    fun historyCleared() {
+        worker.execute {
+            load()
+            val state = state ?: return@execute
+            state.put("cleared", System.currentTimeMillis())
+            val imported = state.optJSONObject("imported") ?: JSONObject()
+            for (device in imported.keys()) imported.optJSONObject(device)?.put("urls", JSONObject())
+            save()
+        }
+        changed()
+    }
 
     private fun sync(tabs: JSONArray) {
         load()
         val state = state ?: return
         val keys = keys ?: return
+        // (Pairs from before 2.6 had no 2FA codes or history.)
+        state.getJSONObject("ledger").let { if (!it.has("codes")) it.put("codes", JSONObject()) }
+        if (!state.has("imported")) state.put("imported", JSONObject())
+        if (!state.has("cleared")) state.put("cleared", 0L)
         val local = Local(
             app.library.allBookmarks().filterKeys { isWeb(it) }.toMutableMap(),
             app.logins.all().filter { isWeb(it.origin) }.associateBy { loginKey(it.origin, it.realm, it.username) }.toMutableMap(),
+            app.codes.all().associateBy { it.key }.toMutableMap(),
+            if (sharesHistory) ownHistory(state) else null,
         )
         noteLocal(state, keys, local)
         var changes = 0
@@ -201,6 +243,8 @@ class Pairing(private val app: DerpApp) {
                         .put("at", snapshot.optLong("at"))
                         .put("tabs", theirTabs))
                     changes += merge(state, keys, snapshot, local)
+                    changes += runCatching { mergeHistory(state, device, snapshot) }
+                        .onFailure { Log.w("Derp", "Your devices: couldn't add history", it) }.getOrDefault(0)
                 }
                 state.put("devices", seen)
             }
@@ -246,6 +290,89 @@ class Pairing(private val app: DerpApp) {
                 logins.put(key, JSONObject(known.toString()).put("hash", "").put("at", now).put("gone", true))
             }
         }
+        val codes = ledger.getJSONObject("codes")
+        for ((key, code) in local.codes) {
+            val hash = codeHash(keys, code)
+            val known = codes.optJSONObject(key)
+            if (known == null || known.optBoolean("gone") || known.optString("hash") != hash) {
+                codes.put(key, codeEntry(code).put("hash", hash).put("at", now).put("gone", false))
+            }
+        }
+        for (key in codes.keys().asSequence().toList()) {
+            val known = codes.getJSONObject(key)
+            if (!known.optBoolean("gone") && key !in local.codes) {
+                codes.put(key, JSONObject().put("origin", known.optString("origin")).put("account", known.optString("account"))
+                    .put("hash", "").put("at", now).put("gone", true))
+            }
+        }
+    }
+
+    private fun codeHash(keys: Keys, code: Codes.Code) =
+        hash(keys, JSONArray().put(code.secret).put(code.issuer).put(code.digits).put(code.period).put(code.algorithm).toString())
+
+    private fun codeEntry(code: Codes.Code) = JSONObject()
+        .put("origin", code.origin).put("account", code.account).put("issuer", code.issuer)
+        .put("digits", code.digits).put("period", code.period).put("algorithm", code.algorithm)
+
+    /** Your own visits of the last month, newest first (not ones from your other devices). */
+    private fun ownHistory(state: JSONObject): JSONArray {
+        val theirs = HashMap<String, Long>()
+        val imported = state.getJSONObject("imported")
+        for (device in imported.keys()) {
+            val urls = imported.optJSONObject(device)?.optJSONObject("urls") ?: continue
+            for (url in urls.keys()) theirs[url] = maxOf(urls.optLong(url), theirs[url] ?: 0L)
+        }
+        val list = JSONArray()
+        for (visit in app.library.recentVisits(System.currentTimeMillis() - HISTORY_DAYS * DAY, HISTORY * 4)) {
+            // (Visited here since it came from another device: then it's yours too.)
+            if (!isWeb(visit.url) || visit.url.length > 2048 || (theirs[visit.url] ?: Long.MIN_VALUE) >= visit.at - 1000) continue
+            list.put(JSONObject().put("url", visit.url).put("title", visit.title.take(300)).put("at", visit.at))
+            if (list.length() >= HISTORY) break
+        }
+        return list
+    }
+
+    /** Takes another device's visits, newer than the last ones taken; and if its
+     * history was cleared since, removes what came from it. Returns how many. */
+    private fun mergeHistory(state: JSONObject, device: String, snapshot: JSONObject): Int {
+        val history = snapshot.optJSONArray("history")
+        if (!sharesHistory || history == null) return 0
+        val imported = state.getJSONObject("imported")
+        val from = imported.optJSONObject(device)
+            ?: JSONObject().put("urls", JSONObject()).put("upTo", 0L).put("cleared", 0L).also { imported.put(device, it) }
+        val urls = from.getJSONObject("urls")
+        var changes = 0
+        val cleared = snapshot.optLong("cleared")
+        if (cleared > from.optLong("cleared")) {
+            val old = urls.keys().asSequence().filter { urls.optLong(it) <= cleared }.toList()
+            val kept = app.library.visitedSince(old, cleared)
+            val gone = old.filter { it !in kept }
+            app.library.forgetAll(gone)
+            changes += gone.size
+            old.forEach { urls.remove(it) }
+            from.put("cleared", cleared)
+        }
+        val upTo = from.optLong("upTo")
+        val soon = System.currentTimeMillis() + DAY
+        val visits = mutableListOf<Library.Visit>()
+        for (i in 0 until minOf(history.length(), HISTORY)) {
+            val entry = history.optJSONObject(i) ?: continue
+            val url = entry.optString("url")
+            val at = entry.optLong("at", -1)
+            if (!isWeb(url) || url.length > 2048 || at <= upTo || at <= cleared || at > soon) continue
+            visits += Library.Visit(url, entry.optString("title").take(300), at)
+        }
+        if (visits.isNotEmpty()) {
+            app.library.addVisits(visits)
+            visits.forEach { urls.put(it.url, maxOf(urls.optLong(it.url), it.at)) }
+            from.put("upTo", maxOf(upTo, visits.maxOf { it.at }))
+            changes += visits.size
+            if (urls.length() > IMPORTED) {
+                val keep = urls.keys().asSequence().map { it to urls.optLong(it) }.sortedByDescending { it.second }.take(IMPORTED).toList()
+                from.put("urls", JSONObject().also { o -> keep.forEach { (url, at) -> o.put(url, at) } })
+            }
+        }
+        return changes
     }
 
     /** Takes another device's newer changes; returns how many. The ledger only
@@ -318,6 +445,43 @@ class Pairing(private val app: DerpApp) {
                 }.onFailure { Log.w("Derp", "Your devices: couldn't apply a password", it) }
             }
         }
+        val codes = ledger.getJSONObject("codes")
+        snapshot.optJSONObject("codes")?.let { theirs ->
+            for (name in theirs.keys()) {
+                val entry = theirs.optJSONObject(name) ?: continue
+                val at = entry.optLong("at", -1)
+                val origin = Codes.siteOf(entry.optString("origin")) ?: continue
+                val account = entry.optString("account")
+                if (at < 0 || account.length > 300) continue
+                val key = "$origin\n$account"
+                if ((codes.optJSONObject(key)?.optLong("at") ?: -1) >= at) continue
+                runCatching {
+                    if (entry.optBoolean("gone")) {
+                        if (local.codes.remove(key) != null) {
+                            app.codes.remove(origin, account)
+                            changes++
+                        }
+                        codes.put(key, JSONObject().put("origin", origin).put("account", account).put("hash", "").put("at", at).put("gone", true))
+                    } else {
+                        val secret = Totp.base32Secret(entry.optString("secret").take(400)) ?: return@runCatching
+                        val code = Codes.Code(
+                            origin, account, entry.optString("issuer").take(300), secret,
+                            entry.optInt("digits", 6).takeIf { it in 6..8 } ?: 6,
+                            entry.optInt("period", 30).takeIf { it in 10..120 } ?: 30,
+                            entry.optString("algorithm").takeIf { it in Totp.ALGORITHMS } ?: "SHA1",
+                        )
+                        val hash = codeHash(keys, code)
+                        val mine = local.codes[key]
+                        if (mine == null || codeHash(keys, mine) != hash) {
+                            app.codes.put(code)
+                            local.codes[key] = code
+                            changes++
+                        }
+                        codes.put(key, codeEntry(code).put("hash", hash).put("at", at).put("gone", false))
+                    }
+                }.onFailure { Log.w("Derp", "Your devices: couldn't apply a 2FA code", it) }
+            }
+        }
         return changes
     }
 
@@ -325,7 +489,7 @@ class Pairing(private val app: DerpApp) {
     private fun forgetOld(state: JSONObject) {
         val old = System.currentTimeMillis() - FORGET_GONE
         val ledger = state.getJSONObject("ledger")
-        for (list in listOf(ledger.getJSONObject("bookmarks"), ledger.getJSONObject("logins"))) {
+        for (list in listOf(ledger.getJSONObject("bookmarks"), ledger.getJSONObject("logins"), ledger.getJSONObject("codes"))) {
             for (key in list.keys().asSequence().toList()) {
                 val entry = list.getJSONObject(key)
                 if (entry.optBoolean("gone") && entry.optLong("at") < old) list.remove(key)
@@ -344,6 +508,17 @@ class Pairing(private val app: DerpApp) {
     /** Uploads this phone's snapshot when it changed (or once a week, so the relay keeps it). */
     private fun push(state: JSONObject, keys: Keys, local: Local, tabs: JSONArray) {
         val ledger = state.getJSONObject("ledger")
+        val codes = JSONObject()
+        val knownCodes = ledger.getJSONObject("codes")
+        for (key in knownCodes.keys()) {
+            val entry = knownCodes.getJSONObject(key)
+            if (entry.optBoolean("gone")) {
+                codes.put(key, entry)
+            } else {
+                val mine = local.codes[key] ?: continue
+                codes.put(key, codeEntry(mine).put("secret", mine.secret).put("at", entry.optLong("at")).put("gone", false))
+            }
+        }
         val logins = JSONObject()
         val known = ledger.getJSONObject("logins")
         for (key in known.keys()) {
@@ -365,6 +540,8 @@ class Pairing(private val app: DerpApp) {
             .put("tabs", tabs)
             .put("bookmarks", ledger.getJSONObject("bookmarks"))
             .put("logins", logins)
+            .put("codes", codes)
+        local.history?.let { snapshot.put("history", it).put("cleared", state.optLong("cleared")) }
         val body = snapshot.toString()
         val fingerprint = hex(MessageDigest.getInstance("SHA-256").digest(body.toByteArray(Charsets.UTF_8)))
         val now = System.currentTimeMillis()
@@ -440,12 +617,17 @@ class Pairing(private val app: DerpApp) {
                 .put("syncedAt", state.optLong("syncedAt"))
                 .put("problem", state.optString("problem"))
         }
+        summary.put("history", sharesHistory)
     }
 
     companion object {
         const val RELAY = "https://bennettholland.com/derp-relay.php"
         const val LINK = "https://kingbennet800.github.io/derp/pair/#"
         private const val TABS = 50
+        private const val HISTORY = 300
+        private const val HISTORY_DAYS = 30
+        /** How many visits from each device are remembered as theirs. */
+        private const val IMPORTED = 3000
         private const val MAX_TEXT = 4096
         private const val DAY = 24 * 60 * 60 * 1000L
         /** Deletions are remembered longer than the relay keeps a quiet device's slot (120 days), so an old snapshot can't bring back what you deleted. */

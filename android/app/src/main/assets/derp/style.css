@@ -340,6 +340,12 @@ a.lib-main:active { background: var(--hover); }
 .lib-steps li { margin: 4px 0; }
 .lib-steps b { color: var(--text); font-weight: 600; }
 .lib-result { margin: 12px 0 0; font-weight: 600; }
+.lib-card-text { margin: 0 0 8px; color: var(--dim); font-size: 0.92rem; line-height: 1.45; }
+.lib-field { display: grid; gap: 4px; margin: 12px 0; font-weight: 600; }
+.lib-field small { color: var(--dim); font-weight: 400; }
+.lib-field input { padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.35)); border-radius: 12px; background: var(--bg, transparent); color: var(--text); font: inherit; font-weight: 400; }
+.lib-code { font-size: 1.5rem; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+.lib-card .lib-actions { margin: 12px 0 0; }
 .lib-result:empty { display: none; }
 .lib-card .lib-note { margin: 12px 0 0; }
 

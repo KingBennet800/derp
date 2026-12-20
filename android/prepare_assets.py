@@ -62,7 +62,8 @@ def main(out):
     # Page memory (what's new since you last looked, where you left off) and
     # Calm this page: desktop Derp's scripts, in every web page (page.js is their host).
     # Rebuild this page: Swarm Rebuild (from CursorCraft), which background.js injects.
-    for name in ("memory.js", "calm.js", "swarm.js"):
+    # 2FA codes' chip in sign-in pages (fill-code.js; page.js is its host too).
+    for name in ("memory.js", "calm.js", "swarm.js", "fill-code.js"):
         shutil.copyfile(ROOT / "src/features/page-memory" / name, assets / name)
     # The wordmark in desktop Derp's new tab colors, for light and dark.
     for scheme, color in (("light", "#1f2328"), ("dark", "#e8eaed")):

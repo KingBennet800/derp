@@ -20,6 +20,8 @@ on:
       - config/policies.json
       - tests/pairing.py
       - src/features/doodle-look/**
+      - src/features/page-memory/**
+      - tests/vectors/**
       - site/build.py
       - brand/**
       - VERSION
@@ -39,6 +41,8 @@ on:
       - config/policies.json
       - tests/pairing.py
       - src/features/doodle-look/**
+      - src/features/page-memory/**
+      - tests/vectors/**
       - site/build.py
       - brand/**
       - VERSION

@@ -14,8 +14,17 @@ salt), each derives:
 Each device keeps one slot in the box: 0x01, a 12-byte nonce, then its
 snapshot (gzipped JSON), encrypted and tied to the device's id (the AAD is
 "derp pair v1 <device>"). A snapshot is the device's name and kind, when it
-was made, its open tabs, and its bookmarks and passwords with a time and a
-"gone" flag for each, so the newest change to anything wins everywhere.
+was made, its open tabs, and its bookmarks, passwords and 2FA codes with a
+time and a "gone" flag for each, so the newest change to anything wins
+everywhere. 2FA codes are keyed "<origin>\n<account>", with the code's
+issuer, secret (base32), digits, period and algorithm (tests/formats.py).
+
+A snapshot may also have "history": the device's own visits of the last
+month ([{"url", "title", "at"}], newest first, at most 300; never ones it
+took from another device), and "cleared": when its history was last cleared
+(ms). A device takes another's visits newer than the last it took, and when
+that device's "cleared" moves on, removes the visits it took from it (unless
+visited here since).
 
     python3 tests/pairing.py new [--relay URL]
     python3 tests/pairing.py push <link> --device <hex> --name NAME [--snapshot FILE]
@@ -102,9 +111,12 @@ class Pair:
                                            "X-Derp-Delete": "1"})[0]
 
 
-def snapshot(device, name, kind="desktop", tabs=(), bookmarks=None, logins=None):
-    return {"v": 1, "device": device, "name": name, "kind": kind, "at": int(time.time() * 1000),
-            "tabs": list(tabs), "bookmarks": bookmarks or {}, "logins": logins or {}}
+def snapshot(device, name, kind="desktop", tabs=(), bookmarks=None, logins=None, codes=None, history=None, cleared=0):
+    shot = {"v": 1, "device": device, "name": name, "kind": kind, "at": int(time.time() * 1000),
+            "tabs": list(tabs), "bookmarks": bookmarks or {}, "logins": logins or {}, "codes": codes or {}}
+    if history is not None:
+        shot.update(history=list(history), cleared=cleared)
+    return shot
 
 
 def serve(port):

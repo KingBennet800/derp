@@ -719,6 +719,11 @@ class Browser(val app: DerpApp) {
                         "memory.set" -> if (!tab.private && app.memory.enabled) {
                             msg.optJSONObject("value")?.let { app.memory.set(msg.optString("key"), it) }
                         }
+                        // 2FA codes (fill-code.js): only for the page's own site.
+                        "codes.get" -> port.postMessage(
+                            JSONObject().put("type", "memory.got").put("id", msg.optInt("id"))
+                                .put("value", runCatching { app.codes.now(tab.url) }.getOrElse { JSONArray() }),
+                        )
                         "memory.spot" -> if (!tab.private) {
                             tab.read = msg.optJSONObject("spot")
                             tab.readUrl = msg.optString("url")
@@ -769,7 +774,22 @@ class Browser(val app: DerpApp) {
                     library.history(msg.optString("query"), msg.optLong("before", Long.MAX_VALUE), msg.optInt("limit", 200)),
                 )
                 "history.remove" -> library.forget(msg.getString("url"))
-                "history.clear" -> library.clearHistory()
+                "history.clear" -> {
+                    library.clearHistory()
+                    app.pairing.historyCleared()
+                }
+                "codes.list" -> reply.put("items", app.codes.now())
+                "codes.add" -> runCatching { app.codes.add(msg.optString("site"), msg.optString("key"), msg.optString("account")) }
+                    .onSuccess { app.pairing.changed() }
+                    .onFailure { reply.put("ok", false).put("error", it.message ?: "That isn't a 2FA key") }
+                "codes.remove" -> {
+                    app.codes.remove(msg.optString("origin"), msg.optString("account"))
+                    app.pairing.changed()
+                }
+                "devices.history" -> {
+                    app.pairing.sharesHistory = msg.optBoolean("on")
+                    reply.put("devices", app.pairing.summary)
+                }
                 "logins.list" -> reply.put("items", app.logins.list(msg.optString("query"))).put("save", app.logins.offerToSave)
                 "logins.remove" -> {
                     app.logins.remove(msg.getString("guid"))
@@ -785,7 +805,8 @@ class Browser(val app: DerpApp) {
 
         /** Questions answered later: ones that need you (a file to pick, your screen lock). */
         private fun later(type: String, msg: JSONObject, tab: Tab?): GeckoResult<Any>? {
-            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save")) return null
+            if (type !in setOf("import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save",
+                    "codes.copy", "codes.scan", "backup.save", "backup.restore")) return null
             val result = GeckoResult<Any>()
             val ui = ui ?: return GeckoResult.fromValue(JSONObject().put("ok", false).toString())
             fun done(reply: JSONObject) = result.complete(reply.toString())
@@ -797,6 +818,22 @@ class Browser(val app: DerpApp) {
                 "devices.sync" -> app.pairing.syncNow { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "devices.leave" -> app.pairing.leave { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
                 "devices.scan" -> ui.scanPairingCode { done(JSONObject().put("ok", true).put("devices", app.pairing.summary)) }
+                "codes.copy" -> {
+                    ui.copySecret(msg.optString("code"), "2FA code")
+                    done(JSONObject().put("ok", true))
+                }
+                "codes.scan" -> ui.scanCode { text ->
+                    if (text == null) return@scanCode done(JSONObject().put("ok", false).put("cancelled", true))
+                    val reply = runCatching { app.codes.add(msg.optString("site"), text, msg.optString("account")) }
+                        .fold({ JSONObject().put("ok", true) }, { JSONObject().put("ok", false).put("error", it.message ?: "That isn't a 2FA code") })
+                    if (reply.optBoolean("ok")) app.pairing.changed()
+                    done(reply)
+                }
+                "backup.save" -> ui.saveBackup { done(it) }
+                "backup.restore" -> ui.restoreBackup {
+                    done(it)
+                    app.pairing.changed()
+                }
                 "import" -> ui.importFile(msg.optString("kind")) {
                     done(it)
                     app.pairing.changed()

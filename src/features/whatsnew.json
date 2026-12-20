@@ -1,8 +1,32 @@
 [
   {
     "version": "2.6.0",
-    "title": "AI answers, your call",
+    "title": "2FA codes, history everywhere, and backups",
     "items": [
+      {
+        "icon": "🔐",
+        "title": "2FA codes, built in",
+        "text": "Derp makes the codes sites ask for after your password, so you don’t need an authenticator app. When a site asks for one, Derp offers it right under the box.",
+        "desktop": "⋮ → 2FA codes",
+        "android": "⋮ → 2FA codes",
+        "ios": "⋯ → 2FA codes"
+      },
+      {
+        "icon": "🕘",
+        "title": "Your history on all your devices",
+        "text": "Your devices now shares the last month’s history, and your 2FA codes, end-to-end encrypted. Clear your history on one device and it’s cleared from the others too.",
+        "desktop": "Settings → You and your dork → Your devices",
+        "android": "⋮ → Your devices",
+        "ios": "⋯ → Your devices"
+      },
+      {
+        "icon": "💾",
+        "title": "Back up everything to one file",
+        "text": "Your bookmarks, passwords, 2FA codes and settings in one file, locked with a passphrase you choose. Derp on any computer or phone can restore it.",
+        "desktop": "Settings → You and your dork → Back up and restore",
+        "android": "⋮ → Import data → Back up and restore",
+        "ios": "⋯ → Import data → Back up and restore"
+      },
       {
         "icon": "🙈",
         "title": "AI answers in Doodle, only if you want them",

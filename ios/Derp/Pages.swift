@@ -89,6 +89,8 @@ final class Pages: NSObject, WKURLSchemeHandler {
         controller.addUserScript(WKUserScript(source: Pages.script("memory-host"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
         controller.addUserScript(WKUserScript(source: Pages.shared("memory.js"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
         controller.addUserScript(WKUserScript(source: Pages.shared("calm.js"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
+        // 2FA codes' chip on sign-in pages (fill-code.js); memory-host.js is its host too.
+        controller.addUserScript(WKUserScript(source: Pages.shared("fill-code.js"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Pages.world))
         controller.addUserScript(WKUserScript(source: Pages.script("logins"), injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Pages.world))
         for script in Pages.look(host: "www.google.com", path: "/search", css: Pages.shared("doodle-page.css"), js: Pages.shared("doodle-page.js"))
             + Pages.look(host: "duckduckgo.com", path: nil, css: Pages.shared("doodle-ddg.css"), js: Pages.shared("doodle-ddg.js")) {
@@ -186,6 +188,27 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHa
             library.forget(msg["url"] as? String ?? "")
         case "history.clear":
             library.clearHistory()
+            app.pairing.historyCleared()
+        case "codes.list":
+            reply["items"] = app.codes.now()
+        case "codes.add":
+            do {
+                try app.codes.add(origin: msg["site"] as? String ?? "", text: msg["key"] as? String ?? "", account: msg["account"] as? String ?? "")
+                app.pairing.changed()
+            } catch {
+                reply["ok"] = false
+                reply["error"] = (error as? Codes.Bad)?.message ?? "That isn’t a 2FA key"
+            }
+        case "codes.remove":
+            app.codes.remove(origin: msg["origin"] as? String ?? "", account: msg["account"] as? String ?? "")
+            app.pairing.changed()
+        case "codes.copy":
+            UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: msg["code"] as? String ?? ""]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+        case "devices.history":
+            app.pairing.sharesHistory = msg["on"] as? Bool ?? true
+            var summary = app.pairing.summary
+            summary["history"] = app.pairing.sharesHistory
+            reply["devices"] = summary
         case "logins.list":
             reply["items"] = app.logins.list(query: msg["query"] as? String ?? "")
             reply["save"] = app.logins.offerToSave
@@ -209,7 +232,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHa
     /// Questions answered later: ones that need you (a file to pick, Face ID, the camera).
     private func later(_ type: String, _ msg: [String: Any], _ tab: Tab, _ browser: Browser, _ done: @escaping ([String: Any]) -> Void) -> Bool {
         guard let ui = browser.ui else {
-            if ["import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save"].contains(type) {
+            if ["import", "logins.reveal", "logins.copy", "devices.sync", "devices.leave", "devices.scan", "stickers.save", "codes.scan", "backup.save", "backup.restore"].contains(type) {
                 done(["ok": false])
                 return true
             }
@@ -227,6 +250,24 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHa
             app.pairing.leave { done(["ok": true, "devices": self.app.pairing.summary]) }
         case "devices.scan":
             ui.scanPairingCode { done(["ok": true, "devices": self.app.pairing.summary]) }
+        case "codes.scan":
+            ui.scanCode { text in
+                guard let text else { return done(["ok": false, "cancelled": true]) }
+                do {
+                    try self.app.codes.add(origin: msg["site"] as? String ?? "", text: text, account: msg["account"] as? String ?? "")
+                    self.app.pairing.changed()
+                    done(["ok": true])
+                } catch {
+                    done(["ok": false, "error": (error as? Codes.Bad)?.message ?? "That isn’t a 2FA code"])
+                }
+            }
+        case "backup.save":
+            ui.saveBackup(done: done)
+        case "backup.restore":
+            ui.restoreBackup { reply in
+                done(reply)
+                self.app.pairing.changed()
+            }
         case "import":
             ui.importFile(kind: msg["kind"] as? String ?? "") { reply in
                 done(reply)

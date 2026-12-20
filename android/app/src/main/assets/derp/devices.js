@@ -30,9 +30,11 @@ function show(state) {
   const paired = !!state?.paired;
   document.getElementById("unpaired").hidden = paired;
   document.getElementById("actions").hidden = !paired;
+  document.getElementById("history-toggle").hidden = !paired;
+  document.getElementById("history").checked = state?.history !== false;
   lede.textContent = paired
-    ? `Bookmarks, passwords and open tabs, shared with your other Derps. Synced ${ago(state.syncedAt)}.`
-    : `Pair Derp on your computer with ${here}, and your bookmarks, passwords and open tabs follow you between them.`;
+    ? `Bookmarks, passwords, 2FA codes, history and open tabs, shared with your other Derps. Synced ${ago(state.syncedAt)}.`
+    : `Pair Derp on your computer with ${here}, and your bookmarks, passwords, 2FA codes, history and open tabs follow you between them.`;
   problem.hidden = !state?.problem;
   problem.textContent = state?.problem ? `Couldn’t sync just now (${state.problem}). Derp tries again in a few minutes.` : "";
   const list = paired ? state.devices || [] : [];
@@ -84,6 +86,11 @@ document.getElementById("leave").addEventListener("click", async () => {
   if (!confirm(`Stop syncing? ${who} leaves the pair. Its bookmarks and passwords stay here, and your other devices keep theirs.`)) return;
   const answer = await derp({ type: "devices.leave" });
   show(answer?.devices || { paired: false });
+});
+
+document.getElementById("history").addEventListener("change", async e => {
+  const answer = await derp({ type: "devices.history", on: e.target.checked });
+  if (answer?.devices) show(answer.devices);
 });
 
 document.getElementById("scan").addEventListener("click", async () => {

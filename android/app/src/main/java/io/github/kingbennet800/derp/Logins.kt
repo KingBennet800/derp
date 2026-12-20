@@ -181,8 +181,8 @@ class Logins(private val app: DerpApp) : Autocomplete.StorageDelegate {
     }
 }
 
-/** Encrypts passwords with an AES key kept in Android's keystore. */
-private object Vault {
+/** Encrypts passwords (and 2FA codes' keys) with an AES key kept in Android's keystore. */
+internal object Vault {
     private const val ALIAS = "derp-passwords"
     private const val IV = 12
 

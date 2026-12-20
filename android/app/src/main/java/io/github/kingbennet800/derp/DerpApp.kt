@@ -62,6 +62,8 @@ class DerpApp : Application() {
     val dork by lazy { Dork(this) }
     val library by lazy { Library(this) }
     val logins by lazy { Logins(this) }
+    val codes by lazy { Codes(this) }
+    val backup by lazy { Backup(this) }
     val browser by lazy { Browser(this) }
     val blocker by lazy { Blocker(this) }
     val pairing by lazy { Pairing(this) }

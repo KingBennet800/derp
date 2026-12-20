@@ -11,8 +11,12 @@
  * - Doodle: Derp's search (the default, by policy in config/policies.json),
  *   with Google's or DuckDuckGo's results as you pick (DerpDoodle.sys.mjs),
  *   in Doodle's look (doodle-look/), dark while Derp is dark.
- * - Your devices: pair with Derp on your phone to share bookmarks, passwords
- *   and open tabs, end-to-end encrypted (DerpPair.sys.mjs).
+ * - Your devices: pair with Derp on your phone to share bookmarks, passwords,
+ *   2FA codes, history and open tabs, end-to-end encrypted (DerpPair.sys.mjs).
+ * - 2FA codes: Derp makes sites' two-factor codes and offers them in their
+ *   code boxes (DerpCodes.sys.mjs, with page-memory/fill-code.js and codes.html).
+ * - Back up and restore: one passphrase-locked file with bookmarks, passwords,
+ *   2FA codes and settings (DerpBackup.sys.mjs).
  * - Just for fun (all off by default): Duck mode, where now and then a duck
  *   eats what you typed in the address bar (DerpDuck.sys.mjs), Dork pet
  *   (DerpPet.sys.mjs), and Snail mode, Peekaboo, Party mode, Sleepy tabs,

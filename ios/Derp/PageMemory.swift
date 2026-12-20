@@ -57,6 +57,12 @@ final class PageMemory: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         let body = message.body as? [String: Any] ?? [:]
         let type = body["type"] as? String ?? ""
+        // 2FA codes (fill-code.js): the page's own site's, private tabs too.
+        if type == "codes" {
+            guard message.frameInfo.isMainFrame, ["http", "https"].contains(message.frameInfo.securityOrigin.protocol),
+                  let url = message.webView?.url?.absoluteString else { return replyHandler([Any](), nil) }
+            return replyHandler(app.codes.now(url: url), nil)
+        }
         guard message.frameInfo.isMainFrame, ["http", "https"].contains(message.frameInfo.securityOrigin.protocol),
               let webView = message.webView, let (_, tab) = app.find(webView), !tab.isPrivate else {
             let off: Any? = type == "settings" ? ["memory": false] : nil

@@ -180,6 +180,44 @@ final class Library {
         db.run("DELETE FROM history")
     }
 
+    // ── History, for Your devices ──────────────────────────────────────────
+
+    struct Visit { let url: String; let title: String; let at: Int64 }
+
+    /// Each page's latest visit since [since], newest first.
+    func recentVisits(since: Int64, limit: Int) -> [Visit] {
+        db.rows("SELECT url, MAX(visited) AS at, (SELECT title FROM history h2 WHERE h2.url = history.url ORDER BY visited DESC LIMIT 1) " +
+                "FROM history WHERE visited > ? GROUP BY url ORDER BY at DESC LIMIT \(limit)", [since]).map {
+            Visit(url: $0[0] as? String ?? "", title: $0[2] as? String ?? "", at: $0[1] as? Int64 ?? 0)
+        }
+    }
+
+    /// Visits from your other devices, at their own times.
+    func addVisits(_ visits: [Visit]) {
+        db.transaction {
+            for visit in visits { db.run("INSERT INTO history (url, title, visited) VALUES (?, ?, ?)", [visit.url, visit.title, visit.at]) }
+        }
+    }
+
+    /// Which of [urls] you've visited here after [at].
+    func visitedSince(_ urls: [String], at: Int64) -> Set<String> {
+        var found = Set<String>()
+        for start in stride(from: 0, to: urls.count, by: 100) {
+            let chunk = Array(urls[start..<min(start + 100, urls.count)])
+            let marks = chunk.map { _ in "?" }.joined(separator: ",")
+            for row in db.rows("SELECT DISTINCT url FROM history WHERE visited > ? AND url IN (\(marks))", [at as Any?] + chunk.map { $0 as Any? }) {
+                if let url = row[0] as? String { found.insert(url) }
+            }
+        }
+        return found
+    }
+
+    func forgetAll(_ urls: [String]) {
+        db.transaction {
+            for url in urls { db.run("DELETE FROM history WHERE url = ?", [url]) }
+        }
+    }
+
     /// Recent pages and bookmarks matching what you type in the address bar.
     func suggestions(_ text: String, limit: Int = 6) -> [(url: String, title: String)] {
         let (clause, args) = matching(text)

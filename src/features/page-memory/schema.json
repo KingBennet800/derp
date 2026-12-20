@@ -11,6 +11,27 @@
           { "name": "url", "type": "string" },
           { "name": "spot", "type": "any", "optional": true }
         ]
+      },
+      { "name": "codesFor", "type": "function", "async": true, "parameters": [{ "name": "url", "type": "string" }] },
+      { "name": "codesNow", "type": "function", "async": true, "parameters": [] },
+      {
+        "name": "codesAdd",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "origin", "type": "string" },
+          { "name": "text", "type": "string" },
+          { "name": "account", "type": "string" }
+        ]
+      },
+      {
+        "name": "codesRemove",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "origin", "type": "string" },
+          { "name": "account", "type": "string" }
+        ]
       }
     ],
     "events": [

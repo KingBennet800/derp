@@ -14,6 +14,10 @@
     }
     return undefined;
   });
+  // 2FA codes (fill-code.js), private windows too: only this site's.
+  globalThis.derpCodesHost = {
+    codes: () => browser.runtime.sendMessage({ type: "codes" }),
+  };
   if (browser.extension.inIncognitoContext) {
     return;
   }

@@ -134,7 +134,7 @@ derp-download-duck =
 
 derp-devices-group =
     .label = Your devices
-    .description = Bookmarks, passwords and open tabs, shared between your computer and your phone. End-to-end encrypted, still no account.
+    .description = Bookmarks, passwords, 2FA codes, history and open tabs, shared between your computer and your phone. End-to-end encrypted, still no account.
 derp-devices-none =
     .label = Not paired yet
     .description = Pair Derp on your phone to share with it.
@@ -147,6 +147,25 @@ derp-devices-some =
     .description = With { $names }
 derp-devices-open =
     .label = Your devices
+derp-devices-history =
+    .label = Share history too (the last month’s, from each device)
+    .description = Clearing all your history on one device clears what it gave the others.
+
+derp-codes-group =
+    .label = 2FA codes
+    .description = The codes sites ask for after your password, made by Derp instead of an authenticator app. When a site asks for one, Derp offers it under the box. To add one, open the site and choose 2FA codes in the ⋮ menu.
+derp-codes-open =
+    .label = Your 2FA codes
+
+derp-backup-group =
+    .label = Back up and restore
+    .description = One file with your bookmarks, passwords, 2FA codes and settings, locked with a passphrase you choose. Derp on any computer or phone can restore it; restoring adds and updates, and never removes anything.
+derp-backup-box =
+    .label = Backup
+derp-backup-save =
+    .label = Save a backup…
+derp-backup-restore =
+    .label = Restore a backup…
 
 derp-updates-group =
     .label = Updates

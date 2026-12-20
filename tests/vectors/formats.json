@@ -1,0 +1,213 @@
+{
+  "totp": [
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "time": 59,
+      "code": "94287082"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "time": 59,
+      "code": "46119246"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "time": 59,
+      "code": "90693936"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "time": 1111111109,
+      "code": "07081804"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "time": 1111111109,
+      "code": "68084774"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "time": 1111111109,
+      "code": "25091201"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "time": 1234567890,
+      "code": "89005924"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "time": 1234567890,
+      "code": "91819424"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "time": 1234567890,
+      "code": "93441116"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "time": 2000000000,
+      "code": "69279037"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "time": 2000000000,
+      "code": "90698825"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "time": 2000000000,
+      "code": "38618901"
+    },
+    {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "time": 1700000000,
+      "code": "324550"
+    }
+  ],
+  "otpauth": [
+    {
+      "link": "otpauth://totp/Example:duck%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example",
+      "parsed": {
+        "issuer": "Example",
+        "account": "duck@example.com",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "digits": 6,
+        "period": 30,
+        "algorithm": "SHA1"
+      }
+    },
+    {
+      "link": "otpauth://totp/duck?secret=jbsw%20y3dp%20ehpk%203pxp&digits=8&period=60&algorithm=sha256",
+      "parsed": {
+        "issuer": "",
+        "account": "duck",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "digits": 8,
+        "period": 60,
+        "algorithm": "SHA256"
+      }
+    },
+    {
+      "link": "otpauth://totp/ACME%20Co:quack?secret=JBSWY3DPEHPK3PXP&issuer=ACME%20Co&algorithm=SHA512",
+      "parsed": {
+        "issuer": "ACME Co",
+        "account": "quack",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "digits": 6,
+        "period": 30,
+        "algorithm": "SHA512"
+      }
+    },
+    {
+      "link": "otpauth://hotp/Example:duck?secret=JBSWY3DPEHPK3PXP&counter=1",
+      "parsed": null
+    },
+    {
+      "link": "otpauth://totp/Example:duck?secret=not-base32!",
+      "parsed": null
+    }
+  ],
+  "keys": [
+    {
+      "text": "JBSW Y3DP EHPK 3PXP",
+      "secret": "JBSWY3DPEHPK3PXP"
+    },
+    {
+      "text": "jbswy3dpehpk3pxp====",
+      "secret": "JBSWY3DPEHPK3PXP"
+    },
+    {
+      "text": "JBSW-Y3DP-EHPK-3PXP",
+      "secret": "JBSWY3DPEHPK3PXP"
+    },
+    {
+      "text": "hello",
+      "secret": null
+    },
+    {
+      "text": "ABC",
+      "secret": null
+    }
+  ],
+  "backup": {
+    "passphrase": "correct horse duck",
+    "wrong": "incorrect horse duck",
+    "file": "{\"derp\": \"backup\", \"v\": 1, \"kdf\": {\"name\": \"PBKDF2\", \"hash\": \"SHA-256\", \"iterations\": 1000, \"salt\": \"AAECAwQFBgcICQoLDA0ODw==\"}, \"cipher\": {\"name\": \"AES-GCM\", \"iv\": \"ZGVmZ2hpamtsbW5v\"}, \"data\": \"Ffjv4nF0u6RatusIJgC7jJovNCW62dqYRMKGhvkA/MT562yaElU4lvbLUCWg4iiVqqxA11JtX0Sk0Fzwh2q3C3ozR0slOwmMcleCPjErpt0Thu2vOCeVWl/OGbddkwV/sIXhfo3pBLbzJEY9cAhU5AGZ8VlIWWD0X5/EW7k5ZKznRXQvxQ/EOomP5TjyAqDsXg9OxNM9QtF8IiiZK/dE1tbs/D2q6Mc+gFq7Oc04+xdu/6xB5xBHFD7l1/ZWL1wQhAWdoYm+thTOSXDVOczZad392Srgfz73UfwhBz6woH/p7KBuGX54uE4LyNT3JYKIwhJgCypfSslyqigNRNqhd2oEVIHeywf4afIfgsEAHjpDDPgy1sDJ1zfDW2I//Q81SwtF66oCh5iGFgd30KzlULbELIOyYsd1TQp0bEnfiecFf4IS0Rx7SaOV4WNLGTbBRqqwHLgIQ7iJtrHIcElh6JwCHwVmb89nZXooC6n8chgNPXOONk34Z2IL1j+husLMkCgsS1ic7vEg9aQ8g5tQcqDT4n5dcKEZ2OnFk88VawHggNvUN1d2ydPaToonqAF2E8V8aRQKL5T4dNCm5UzSPslOMKNCdscpKW6Nj3KXtYINuYfodqdoxT4MQlgnNMbbjM4uXnJGFUUQ8MnGfKFgNSTsyLVmd928HWsJgMQICYGeeo9SKLIUAGWCrqD1VFpzqg==\"}",
+    "payload": {
+      "made": 1766000000000,
+      "from": "desktop",
+      "bookmarks": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain"
+        }
+      ],
+      "logins": [
+        {
+          "origin": "https://example.com",
+          "realm": "",
+          "form": "https://example.com",
+          "username": "duck",
+          "password": "hunter2 quack ü"
+        }
+      ],
+      "codes": [
+        {
+          "origin": "https://example.com",
+          "account": "duck@example.com",
+          "issuer": "Example",
+          "secret": "JBSWY3DPEHPK3PXP",
+          "digits": 6,
+          "period": 30,
+          "algorithm": "SHA1"
+        }
+      ],
+      "settings": {
+        "doodle": "duckduckgo",
+        "doodleAI": false,
+        "look": "mint"
+      }
+    }
+  }
+}

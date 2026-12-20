@@ -54,7 +54,7 @@ function derpURL(name) {
 }
 
 // What Settings loads (see addPane), noted at startup with everything else.
-const SETTINGS_FILES = ["DerpSettings.mjs", "derp-settings.js", "DerpDork.sys.mjs", "DerpDuck.sys.mjs", "DerpPair.sys.mjs", "DerpUpdates.sys.mjs", "DerpWhatsNew.sys.mjs"];
+const SETTINGS_FILES = ["DerpSettings.mjs", "derp-settings.js", "DerpDork.sys.mjs", "DerpDuck.sys.mjs", "DerpPair.sys.mjs", "DerpCodes.sys.mjs", "DerpBackup.sys.mjs", "DerpUpdates.sys.mjs", "DerpWhatsNew.sys.mjs"];
 
 const PREFS = {
   memorySaver: "derp.memorySaver.enabled",
@@ -204,7 +204,10 @@ const PageMemory = {
     installBuiltin({
       id: "page-memory@kingbennet800.github.io",
       folder: "page-memory",
-      files: ["manifest.json", "schema.json", "api.js", "background.js", "desktop.js", "memory.js", "calm.js", "swarm.js"],
+      files: [
+        "manifest.json", "schema.json", "api.js", "background.js", "desktop.js", "memory.js", "calm.js", "swarm.js",
+        "fill-code.js", "codes.html", "codes.js", "codes.css",
+      ],
       pref: "derp.memory.installed",
     }).catch(e => console.error("Page memory didn't install:", e));
     if (!Services.prefs.getBoolPref("derp.swarm.builtIn", false)) {
@@ -240,6 +243,19 @@ const PageMemory = {
       });
       after.after(button);
       after = button;
+    }
+    // ⋮ → 2FA codes, after Passwords.
+    const passwords = root.querySelector("#appMenu-passwords-button") ?? doc.getElementById("appMenu-passwords-button");
+    if (passwords) {
+      const codes = doc.createXULElement("toolbarbutton");
+      codes.id = "derp-codes-button";
+      codes.className = "subviewbutton";
+      codes.setAttribute("label", "2FA codes");
+      codes.addEventListener("command", () => {
+        win.PanelUI.hide();
+        ChromeUtils.importESModule(derpURL("DerpCodes.sys.mjs")).openCodesPage(win);
+      });
+      passwords.after(codes);
     }
     const web = () => /^(https?|file)$/.test(win.gBrowser.currentURI?.scheme ?? "");
     win.addEventListener("ViewShowing", e => {
@@ -371,6 +387,8 @@ const SettingsSection = {
       dork: derpURL("DerpDork.sys.mjs"),
       duck: derpURL("DerpDuck.sys.mjs"),
       pair: derpURL("DerpPair.sys.mjs"),
+      codes: derpURL("DerpCodes.sys.mjs"),
+      backup: derpURL("DerpBackup.sys.mjs"),
       updates: derpURL("DerpUpdates.sys.mjs"),
       whatsNew: derpURL("DerpWhatsNew.sys.mjs"),
     };

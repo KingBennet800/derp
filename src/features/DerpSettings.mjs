@@ -9,7 +9,9 @@ import "chrome://browser/content/preferences/config/account-sync.mjs";
 
 const { DerpDork } = ChromeUtils.importESModule(window.derpURLs.dork);
 const { DerpDuck, DUCK_URL } = ChromeUtils.importESModule(window.derpURLs.duck);
-const { DerpPair } = ChromeUtils.importESModule(window.derpURLs.pair);
+const { DerpPair, HISTORY_PREF } = ChromeUtils.importESModule(window.derpURLs.pair);
+const { openCodesPage } = ChromeUtils.importESModule(window.derpURLs.codes);
+const { DerpBackup } = ChromeUtils.importESModule(window.derpURLs.backup);
 const { DerpUpdates } = ChromeUtils.importESModule(window.derpURLs.updates);
 const { DerpWhatsNew } = ChromeUtils.importESModule(window.derpURLs.whatsNew);
 
@@ -20,6 +22,7 @@ Preferences.addAll([
   { id: "derp.doodle.results", type: "string" },
   { id: "derp.doodle.ai", type: "bool" },
   { id: "derp.memory.enabled", type: "bool" },
+  { id: "derp.pair.history", type: "bool" },
   { id: "derp.memorySaver.enabled", type: "bool" },
   { id: "derp.memorySaver.minutes", type: "int" },
   { id: "browser.taskbarTabs.enabled", type: "bool" },
@@ -100,6 +103,7 @@ Preferences.addSetting({
 
 // Your devices: who you're paired with, and the panel to pair or see their tabs.
 Preferences.addSetting({ id: "derpDevicesBox" });
+Preferences.addSetting({ id: "derpBackupBox" });
 Preferences.addSetting({
   id: "derpDevicesCard",
   setup(emitChange) {
@@ -122,6 +126,21 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "derpDevicesOpen",
   onUserClick: () => DerpPair.open(window.browsingContext.topChromeWindow),
+});
+Preferences.addSetting({ id: "derpDevicesHistory", pref: HISTORY_PREF });
+
+// 2FA codes, and backups of everything.
+Preferences.addSetting({
+  id: "derpCodesOpen",
+  onUserClick: () => openCodesPage(window.browsingContext.topChromeWindow),
+});
+Preferences.addSetting({
+  id: "derpBackupSave",
+  onUserClick: () => DerpBackup.save(window.browsingContext.topChromeWindow).catch(console.error),
+});
+Preferences.addSetting({
+  id: "derpBackupRestore",
+  onUserClick: () => DerpBackup.restoreFrom(window.browsingContext.topChromeWindow).catch(console.error),
 });
 
 // Updates: Derp's and the engine's versions, and checking for updates now.
@@ -210,6 +229,28 @@ SettingGroupManager.registerGroups({
         items: [
           { id: "derpDevicesCard", control: "moz-box-item", l10nId: "derp-devices-none" },
           { id: "derpDevicesOpen", control: "moz-box-button", l10nId: "derp-devices-open" },
+        ],
+      },
+      { id: "derpDevicesHistory", l10nId: "derp-devices-history" },
+    ],
+  },
+  derpCodes: {
+    l10nId: "derp-codes-group",
+    headingLevel: 2,
+    iconSrc: "chrome://browser/skin/login.svg",
+    items: [{ id: "derpCodesOpen", control: "moz-box-button", l10nId: "derp-codes-open" }],
+  },
+  derpBackup: {
+    l10nId: "derp-backup-group",
+    headingLevel: 2,
+    iconSrc: "chrome://browser/skin/save.svg",
+    items: [
+      {
+        id: "derpBackupBox",
+        control: "moz-box-group",
+        items: [
+          { id: "derpBackupSave", control: "moz-box-button", l10nId: "derp-backup-save" },
+          { id: "derpBackupRestore", control: "moz-box-button", l10nId: "derp-backup-restore" },
         ],
       },
     ],

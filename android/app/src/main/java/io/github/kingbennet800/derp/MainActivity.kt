@@ -1143,6 +1143,7 @@ class MainActivity : Activity() {
         item("Your devices", if (app.pairing.paired) "Paired" else null) { browser.openPage("devices.html") }
         divider()
         item("Search engine", browser.engineLabel) { pickEngine() }
+        item("AI answers in Doodle", if (browser.doodleAi) "Shown" else "Hidden") { doodleAi() }
         item("Look", Look.of(this).label) { pickLook() }
         item("Ad blocker", blockerState()) { adBlocker() }
         item("Page memory", if (app.memory.enabled) "On" else "Off") { pageMemory() }
@@ -1353,6 +1354,17 @@ class MainActivity : Activity() {
     }
 
     /** Page memory: what's new since you last looked, and picking up where you left off. */
+    /** Google's AI Overview and DuckDuckGo's AI answers in Doodle's results: hidden until you ask. */
+    private fun doodleAi() {
+        val on = !browser.doodleAi
+        browser.doodleAi = on
+        Toast.makeText(
+            this,
+            if (on) "Doodle shows AI answers: Google's AI Overview, DuckDuckGo's Search Assist" else "No AI answers in Doodle",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
     private fun pageMemory() {
         val on = !app.memory.enabled
         app.memory.enabled = on

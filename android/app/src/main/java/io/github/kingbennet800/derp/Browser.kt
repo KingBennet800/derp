@@ -63,6 +63,10 @@ class Tab(val private: Boolean) {
 internal const val DOODLE_LIGHT = "k9=2f6feb&kaa=7a52c7&kx=0f8a74"
 internal const val DOODLE_DARK = "kae=d&k9=86b1ff&kaa=a98bf0&kx=34c6a0"
 internal const val DOODLE_DUCK = "https://duckduckgo.com/?q=%s&$DOODLE_LIGHT&kt=system-ui&ka=system-ui"
+// No AI on DuckDuckGo (no AI-assisted answers, no AI "Explore More"), unless
+// you've asked for AI answers (⋮ → AI answers in Doodle); Google's Doodle
+// searches then say doodleai=1 instead (DDG_NO_AI in DerpDoodle.sys.mjs).
+internal const val DOODLE_NO_AI = "kbe=0&kbl=0"
 
 /** Where Doodle's results come from: picked when you first start Derp (right
  * after making your dork), or later in ⋮ → Search engine. */
@@ -83,13 +87,14 @@ enum class Engine(val label: String, val template: String) {
     ;
 
     /** A search for [encoded] (already URL-encoded); Doodle's gets [doodle]'s
-     * results, on DuckDuckGo dark or not as Derp is ([dark]). */
-    fun search(encoded: String, doodle: DoodleResults = DoodleResults.GOOGLE, dark: Boolean = false): String {
+     * results, on DuckDuckGo dark or not as Derp is ([dark]), with AI answers
+     * only if [ai]. */
+    fun search(encoded: String, doodle: DoodleResults = DoodleResults.GOOGLE, dark: Boolean = false, ai: Boolean = false): String {
         if (this == DOODLE && doodle == DoodleResults.DUCKDUCKGO) {
-            val url = DOODLE_DUCK.replace("%s", encoded)
+            val url = DOODLE_DUCK.replace("%s", encoded) + if (ai) "" else "&$DOODLE_NO_AI"
             return if (dark) url.replace(DOODLE_LIGHT, DOODLE_DARK) else url
         }
-        return template.replace("%s", encoded)
+        return template.replace("%s", encoded) + if (this == DOODLE && ai) "&doodleai=1" else ""
     }
 
     /** The words searched for, if [url] is a search on this engine. */
@@ -126,19 +131,25 @@ class Browser(val app: DerpApp) {
             Log.d("Derp", "Doodle's results: ${value.name}")
         }
 
+    /** Whether Doodle shows Google's and DuckDuckGo's AI answers (not until you ask). */
+    var doodleAi: Boolean
+        get() = prefs.getBoolean("doodleAi", false)
+        set(value) = prefs.edit().putBoolean("doodleAi", value).apply()
+
     /** Whether you've picked Doodle's results (when first starting Derp). */
     val doodlePicked get() = prefs.contains("doodle")
 
     /** What the menu says for the search engine: "Doodle (DuckDuckGo)". */
     val engineLabel get() = if (engine == Engine.DOODLE) "Doodle (${doodle.label})" else engine.label
 
-    /** With DuckDuckGo picked for Doodle, a Doodle search on Google (from
-     * Doodle's home page, say) goes to DuckDuckGo instead. */
-    fun doodleOnDuck(url: String): String? {
-        if (doodle != DoodleResults.DUCKDUCKGO) return null
+    /** A Doodle search on Google (from Doodle's home page, say) goes where
+     * yours do: to DuckDuckGo, with DuckDuckGo picked for Doodle, and with AI
+     * answers or not, as you've set. */
+    fun doodleAddress(url: String): String? {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
         if (uri.host != "www.google.com" || uri.path != "/search" || uri.getQueryParameter("doodle") != "1") return null
-        return Engine.DOODLE.search(Uri.encode(uri.getQueryParameter("q").orEmpty()), doodle, app.dark)
+        if (doodle == DoodleResults.GOOGLE && (uri.getQueryParameter("doodleai") == "1") == doodleAi) return null
+        return Engine.DOODLE.search(Uri.encode(uri.getQueryParameter("q").orEmpty()), doodle, app.dark, doodleAi)
     }
 
     // ── Starting ───────────────────────────────────────────────────────────
@@ -338,7 +349,7 @@ class Browser(val app: DerpApp) {
             !text.contains(' ') && Regex("^[^/\\s]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$").matches(text) -> "https://$text"
             // An IP address (a router's page, say) opens; it isn't searched for.
             !text.contains(' ') && IP.matches(text) -> "http://$text"
-            else -> engine.search(Uri.encode(text), doodle, app.dark)
+            else -> engine.search(Uri.encode(text), doodle, app.dark, doodleAi)
         }
     }
 
@@ -527,7 +538,7 @@ class Browser(val app: DerpApp) {
                 if (request.isDirectNavigation) ui?.confirmPair(request.uri) else if (request.hasUserGesture) ui?.pairFromComputer()
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
-            doodleOnDuck(request.uri)?.let { duck ->
+            doodleAddress(request.uri)?.let { duck ->
                 load(tab, duck)
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }

@@ -18,6 +18,8 @@ const UNLOAD_AFTER_MINUTES = [15, 30, 60, 120, 240];
 Preferences.addAll([
   { id: "derp.look", type: "string" },
   { id: "derp.doodle.results", type: "string" },
+  { id: "derp.doodle.ai", type: "bool" },
+  { id: "derp.memory.enabled", type: "bool" },
   { id: "derp.memorySaver.enabled", type: "bool" },
   { id: "derp.memorySaver.minutes", type: "int" },
   { id: "browser.taskbarTabs.enabled", type: "bool" },
@@ -44,6 +46,7 @@ Preferences.addSetting({
   pref: "derp.doodle.results",
   get: source => (source === "duckduckgo" ? "duckduckgo" : "google"),
 });
+Preferences.addSetting({ id: "derpDoodleAI", pref: "derp.doodle.ai" });
 Preferences.addSetting({ id: "derpPageMemory", pref: "derp.memory.enabled" });
 Preferences.addSetting({ id: "derpMemorySaver", pref: "derp.memorySaver.enabled" });
 Preferences.addSetting({
@@ -238,6 +241,7 @@ SettingGroupManager.registerGroups({
           { value: "duckduckgo", l10nId: "derp-doodle-results-duckduckgo" },
         ],
       },
+      { id: "derpDoodleAI", l10nId: "derp-doodle-ai" },
     ],
   },
   derpPageMemory: {

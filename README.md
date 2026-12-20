@@ -167,7 +167,9 @@ Windows) to delete it too.
   and search box, results on cards in Derp's colors (dark while Derp is dark),
   with credit to Google or DuckDuckGo and their ads left as they are, and
   without their AI (Google's AI Overviews and AI Mode, DuckDuckGo's Search
-  Assist and Duck.ai) or Google's Sign in. Derp tells Google
+  Assist and Duck.ai) or Google's Sign in. If you want the AI answers, turn
+  on Show AI answers (desktop: Settings → Derp → Doodle; Android: ⋮ → AI
+  answers in Doodle; iPhone and iPad: ⋯ → Search engine). Derp tells Google
   whether it's light or dark, as Chrome does, so Google's pages come in Derp's
   theme. The look is a small built-in extension (`src/features/doodle-look/`, on Android too)
   that only touches Doodle searches. Type `@doodle` to use Doodle when another engine is the default. Doodle has a home page too, at

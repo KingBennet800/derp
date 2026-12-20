@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Doodle’s look",
-  "version": "2.2.0",
+  "version": "2.6.0",
   "description": "Doodle’s look on its search results, from Google or DuckDuckGo, for Doodle searches only. Part of Derp.",
   "hidden": true,
   "browser_specific_settings": {

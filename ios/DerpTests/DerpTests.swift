@@ -7,7 +7,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Address.toURL("example.com", engine: .doodle), "https://example.com")
         XCTAssertEqual(Address.toURL("localhost:8765/a", engine: .doodle), "http://localhost:8765/a")
         XCTAssertEqual(Address.toURL("https://x.org/?q=1", engine: .doodle), "https://x.org/?q=1")
-        XCTAssertEqual(Address.toURL("how do ducks sleep", engine: .doodle, doodle: .google), "https://www.google.com/search?q=how%20do%20ducks%20sleep&doodle=1")
+        XCTAssertEqual(Address.toURL("how do ducks sleep", engine: .doodle, doodle: .google, ai: false), "https://www.google.com/search?q=how%20do%20ducks%20sleep&doodle=1")
         XCTAssertEqual(Address.toURL("ducks", engine: .bing), "https://www.bing.com/search?q=ducks")
         // IP addresses open (a router's page); they aren't searched for.
         XCTAssertEqual(Address.toURL("192.168.1.1", engine: .doodle), "http://192.168.1.1")
@@ -16,17 +16,21 @@ final class EngineTests: XCTestCase {
     }
 
     func testDoodleOnDuckDuckGo() {
-        let light = Address.toURL("ducks", engine: .doodle, doodle: .duckduckgo, dark: false)
-        XCTAssertEqual(light, "https://duckduckgo.com/?q=ducks&k9=2f6feb&kaa=7a52c7&kx=0f8a74&kt=system-ui&ka=system-ui")
+        let light = Address.toURL("ducks", engine: .doodle, doodle: .duckduckgo, dark: false, ai: false)
+        XCTAssertEqual(light, "https://duckduckgo.com/?q=ducks&k9=2f6feb&kaa=7a52c7&kx=0f8a74&kt=system-ui&ka=system-ui&kbe=0&kbl=0")
+        // AI answers only when you ask: DuckDuckGo isn't told no, and Google's say doodleai=1.
+        XCTAssertFalse(Address.toURL("ducks", engine: .doodle, doodle: .duckduckgo, ai: true).contains("kbe=0"))
+        XCTAssertEqual(Address.toURL("ducks", engine: .doodle, doodle: .google, ai: true), "https://www.google.com/search?q=ducks&doodle=1&doodleai=1")
         let dark = Address.toURL("ducks", engine: .doodle, doodle: .duckduckgo, dark: true)
         XCTAssertTrue(dark.contains("kae=d&k9=86b1ff"))
         XCTAssertEqual(Engine.doodle.terms(light), "ducks")
         XCTAssertEqual(Engine.doodle.terms("https://www.google.com/search?q=hi%20there&doodle=1"), "hi there")
         XCTAssertNil(Engine.doodle.terms("https://example.com/?q=x"))
         let google = URL(string: "https://www.google.com/search?q=quack&doodle=1")!
-        XCTAssertEqual(Address.doodleOnDuck(google, doodle: .duckduckgo), Engine.doodle.search("quack", doodle: .duckduckgo))
-        XCTAssertNil(Address.doodleOnDuck(google, doodle: .google))
-        XCTAssertNil(Address.doodleOnDuck(URL(string: "https://www.google.com/search?q=quack")!, doodle: .duckduckgo))
+        XCTAssertEqual(Address.doodleAddress(google, doodle: .duckduckgo, ai: false), Engine.doodle.search("quack", doodle: .duckduckgo))
+        XCTAssertNil(Address.doodleAddress(google, doodle: .google, ai: false))
+        XCTAssertEqual(Address.doodleAddress(google, doodle: .google, ai: true), "https://www.google.com/search?q=quack&doodle=1&doodleai=1")
+        XCTAssertNil(Address.doodleAddress(URL(string: "https://www.google.com/search?q=quack")!, doodle: .duckduckgo))
     }
 
     func testTrackers() {

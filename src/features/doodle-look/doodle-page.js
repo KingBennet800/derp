@@ -4,18 +4,22 @@
 // same tab (Images, News, the next page). Doodle's header, its logo and a
 // search box, takes the place of Google's logo and search box, crediting
 // Google; results sit on cards in Derp's colors (doodle-page.css), light or
-// dark as Derp is. Google's AI (its AI Overview and AI Mode) and Sign in go;
-// its ads and its legal links stay.
+// dark as Derp is. Google's AI (its AI Overview and AI Mode) goes, unless
+// you've asked for AI answers (the address then also says doodleai=1), and
+// so does its Sign in; its ads and its legal links stay.
 // It's a content script: in desktop Derp's built-in Doodle's look extension
 // (this folder), and in Derp for Android's.
 (() => {
   const params = new URLSearchParams(location.search);
   let doodle = false;
+  let ai = params.get("doodleai") === "1";
   try {
     if (params.get("doodle") === "1") {
       sessionStorage.setItem("doodle", "1");
+      sessionStorage.setItem("doodle-ai", ai ? "1" : "0");
     }
     doodle = sessionStorage.getItem("doodle") === "1";
+    ai = sessionStorage.getItem("doodle-ai") === "1";
   } catch {
     doodle = params.get("doodle") === "1";
   }
@@ -23,6 +27,7 @@
     return;
   }
   const root = document.documentElement;
+  root.toggleAttribute("data-doodle-ai", ai);
 
   // Light or dark, as Derp is: Derp tells Google its theme (the way Chrome
   // does), and Google's page comes in it. Doodle's header follows the page
@@ -98,6 +103,7 @@
       { className: "doodle-search", action: "/search", method: "get", role: "search" },
       input,
       make("input", { type: "hidden", name: "doodle", value: "1" }),
+      ...(ai ? [make("input", { type: "hidden", name: "doodleai", value: "1" })] : []),
       make("button", { type: "submit", textContent: "Search" })
     );
 

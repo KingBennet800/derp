@@ -20,10 +20,14 @@
     <div class="lib-actions" id="scan-actions" hidden>
       <button class="lib-btn primary" type="button" id="scan">Scan the code</button>
     </div>
-    <p class="lib-lede">Your bookmarks, passwords and open tabs are encrypted on your devices, with a key only they have. Derp’s relay passes them along without being able to read them, and there’s still no account.</p>
+    <p class="lib-lede">Your bookmarks, passwords, 2FA codes, history and open tabs are encrypted on your devices, with a key only they have. Derp’s relay passes them along without being able to read them, and there’s still no account.</p>
   </section>
   <div id="devices"></div>
   <p class="lib-empty" id="problem" hidden></p>
+  <label class="lib-toggle" id="history-toggle" hidden>
+    <span>Share history too<small>The last month’s, from each device. Clearing your history on one clears what it gave the others.</small></span>
+    <input id="history" type="checkbox" role="switch">
+  </label>
   <div class="lib-actions" id="actions" hidden>
     <button class="lib-btn primary" type="button" id="sync">Sync now</button>
     <button class="lib-btn danger" type="button" id="leave">Stop syncing</button>

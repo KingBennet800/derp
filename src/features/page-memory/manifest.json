@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Derp’s page memory",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "What’s new on a page since you last looked, picking up where you left off, Calm this page and Rebuild this page (Swarm Rebuild). Part of Derp.",
   "hidden": true,
   "browser_specific_settings": {
@@ -58,7 +58,8 @@
       "js": [
         "desktop.js",
         "memory.js",
-        "calm.js"
+        "calm.js",
+        "fill-code.js"
       ],
       "run_at": "document_idle"
     }

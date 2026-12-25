@@ -119,6 +119,7 @@ extension BrowserViewController {
             UIAlertAction(title: "Clear", style: .destructive) { [weak self] _ in
                 WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
                 self?.app.library.clearHistory()
+                self?.app.pairing.historyCleared()
                 self?.app.memory.clear()
                 self?.toast("Browsing data cleared")
             },
@@ -263,6 +264,102 @@ extension BrowserViewController {
         }
         scanner.modalPresentationStyle = .formSheet
         present(scanner, from: nil)
+    }
+
+    /// 2FA codes → Scan the QR code: the camera reads the code a site shows to set up an authenticator.
+    func scanCode(done: @escaping (String?) -> Void) {
+        let scanner = ScannerController(hint: "Point the camera at the QR code the site shows for an authenticator app.", found: done)
+        scanner.modalPresentationStyle = .formSheet
+        present(scanner, from: nil)
+    }
+
+    /// Asks for a backup's passphrase ([twice] when choosing one); nil if you cancel.
+    private func askPassphrase(_ message: String, twice: Bool, done: @escaping (String?) -> Void) {
+        let alert = UIAlertController(title: "Derp backup", message: message, preferredStyle: .alert)
+        alert.addTextField { $0.isSecureTextEntry = true; $0.placeholder = "Passphrase" }
+        if twice { alert.addTextField { $0.isSecureTextEntry = true; $0.placeholder = "The same again" } }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(nil) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+            let first = alert.textFields?[0].text ?? ""
+            let second = twice ? alert.textFields?[1].text ?? "" : first
+            if twice && first.count < BackupFormat.minPassphrase {
+                self?.askPassphrase("That’s too short: use at least \(BackupFormat.minPassphrase) characters (a few words is best).", twice: true, done: done)
+            } else if first != second {
+                self?.askPassphrase("Those didn’t match. Choose a passphrase for this backup.", twice: true, done: done)
+            } else if first.isEmpty {
+                done(nil)
+            } else {
+                done(first)
+            }
+        })
+        present(alert, from: nil)
+    }
+
+    /// Import data → Save a backup: a passphrase, then where to save the file.
+    func saveBackup(done: @escaping ([String: Any]) -> Void) {
+        askPassphrase("Choose a passphrase for this backup. You’ll need it to restore it: Derp can’t get it back for you.", twice: true) { [weak self] passphrase in
+            guard let self, let passphrase else { return done(["ok": true, "cancelled": true]) }
+            let payload = self.app.backup.gather()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("Derp backup \(Pet.dayString(Date())).derpbackup")
+                do {
+                    try BackupFormat.seal(payload, passphrase: passphrase).write(to: file, atomically: true, encoding: .utf8)
+                } catch {
+                    return DispatchQueue.main.async { done(["ok": false, "error": "\(error)"]) }
+                }
+                DispatchQueue.main.async {
+                    let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+                    let delegate = PickerDelegate { url in
+                        try? FileManager.default.removeItem(at: file)
+                        guard url != nil else { return done(["ok": true, "cancelled": true]) }
+                        done(["ok": true, "bookmarks": (payload["bookmarks"] as? [Any])?.count ?? 0, "logins": (payload["logins"] as? [Any])?.count ?? 0,
+                              "codes": (payload["codes"] as? [Any])?.count ?? 0])
+                    }
+                    picker.delegate = delegate
+                    objc_setAssociatedObject(picker, &pickerKey, delegate, .OBJC_ASSOCIATION_RETAIN)
+                    self.present(picker, from: nil)
+                }
+            }
+        }
+    }
+
+    /// Import data → Restore a backup: the file, then its passphrase.
+    func restoreBackup(done: @escaping ([String: Any]) -> Void) {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .json, .plainText], asCopy: true)
+        let delegate = PickerDelegate { [weak self] url in
+            guard let self, let url else { return done(["ok": true, "cancelled": true]) }
+            guard let data = try? Data(contentsOf: url), data.count < 100 * 1024 * 1024 else {
+                return done(["ok": false, "error": "Derp couldn’t read that file."])
+            }
+            self.restore(String(decoding: data, as: UTF8.self), ask: "The passphrase for this backup:", done: done)
+        }
+        picker.delegate = delegate
+        objc_setAssociatedObject(picker, &pickerKey, delegate, .OBJC_ASSOCIATION_RETAIN)
+        present(picker, from: nil)
+    }
+
+    private func restore(_ text: String, ask: String, done: @escaping ([String: Any]) -> Void) {
+        askPassphrase(ask, twice: false) { [weak self] passphrase in
+            guard let self, let passphrase else { return done(["ok": true, "cancelled": true]) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let opened = Result { try BackupFormat.open(text, passphrase: passphrase) }
+                DispatchQueue.main.async {
+                    switch opened {
+                    case .success(let payload):
+                        let restored = self.app.backup.restore(payload)
+                        self.app.windowsRender()
+                        done(["ok": true, "restored": true, "bookmarks": restored.bookmarks, "logins": restored.logins, "codes": restored.codes])
+                    case .failure(let error):
+                        let message = (error as? BackupFormat.Bad)?.message ?? "\(error)"
+                        if message.contains("passphrase") {
+                            self.restore(text, ask: message + " Try again:", done: done)
+                        } else {
+                            done(["ok": false, "error": message])
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Import data: pick a bookmarks (.html) or passwords (.csv) file another
@@ -891,14 +988,16 @@ final class WhatsNewController: UIViewController {
     }
 }
 
-/// The camera, looking for the pairing code's QR code.
+/// The camera, looking for a QR code (the pairing code, or a site's 2FA code).
 final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let session = AVCaptureSession()
     private let found: (String?) -> Void
+    private let hintText: String
     private var done = false
 
-    init(found: @escaping (String?) -> Void) {
+    init(hint: String = "Point the camera at the code Derp on your computer shows.", found: @escaping (String?) -> Void) {
         self.found = found
+        hintText = hint
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -908,7 +1007,7 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
         super.viewDidLoad()
         view.backgroundColor = .black
         let hint = UILabel()
-        hint.text = "Point the camera at the code Derp on your computer shows."
+        hint.text = hintText
         hint.textColor = .white
         hint.numberOfLines = 0
         hint.textAlignment = .center

@@ -200,7 +200,8 @@ a ring pulses around the avatar) until you press **That's me!**
 ## Your devices
 
 Pair Derp on your computer with Derp on your phone, and your bookmarks,
-passwords and open tabs follow you between them. There's still no account:
+passwords, 2FA codes, history and open tabs follow you between them. There's
+still no account:
 
 1. On the computer: **Settings → You and your dork → Your devices → Pair a
    phone**. Derp shows a QR code (with your dork in the middle).
@@ -216,6 +217,35 @@ hash of each password, never the password. Bookmarks from your phone land in
 the phone list your devices and their open tabs. **Stop syncing** leaves the
 pair (the bookmarks and passwords stay). `tests/pairing.py` has the protocol
 in Python.
+
+History goes too: each device sends its own visits of the last month (not
+ones it got from your other devices), and clearing all your history on one
+device clears what it gave the others. Turn it off with **Share history too**
+(Settings → You and your dork → Your devices, or the Your devices page on the
+phone).
+
+## 2FA codes
+
+Derp makes the codes sites ask for after your password (TOTP, the kind an
+authenticator app makes), so you don't need one. On the site's two-factor
+setup page, choose to set up an authenticator app, then open ⋮ → **2FA codes**:
+paste the key the site shows (or its `otpauth://` link), or on the phone scan
+its QR code. From then on, when the site asks for a code, Derp offers it in a
+chip under the box (one box, or a row of one-digit boxes); a tap fills it in.
+Keys are encrypted like passwords (desktop: the password manager's encryption;
+Android: a key in Android's keystore; iOS: the keychain), and Your devices
+shares them, end-to-end encrypted.
+
+## Back up and restore
+
+One file with your bookmarks, passwords, 2FA codes and a few settings (Doodle's
+results and AI answers, your Look), locked with a passphrase you choose
+(PBKDF2-SHA256, 600,000 rounds, then AES-256-GCM). Derp on any computer or
+phone restores it: restoring adds what's missing and updates what changed, and
+never removes anything. Desktop: Settings → You and your dork → **Back up and
+restore**; Android and iOS: ⋮ → Import data. `tests/formats.py` has the format
+(and the 2FA codes') in Python, with test vectors every Derp is checked
+against.
 
 ## Page memory
 

@@ -1,5 +1,5 @@
 /* Your devices: pair Derp on your computer with Derp on your phone, and they
- * share bookmarks, passwords and open tabs. There's still no account: the
+ * share bookmarks, passwords, 2FA codes, history and open tabs. There's still no account: the
  * computer makes a secret and shows it as a QR code; the phone's camera reads
  * it and opens it in Derp. Both derive keys from it and pass encrypted
  * snapshots through a small relay (relay/derp-relay.php) that only ever sees
@@ -10,11 +10,19 @@
  * manager; the ledger keeps only a keyed hash of each, to notice changes. A
  * sync notes local changes, takes newer changes from the other devices'
  * snapshots, then uploads its own snapshot. Bookmarks from other devices land
- * in "Mobile Bookmarks". */
+ * in "Mobile Bookmarks". 2FA codes go like passwords (their keys stay in
+ * DerpCodes, encrypted).
+ *
+ * History goes differently: each snapshot has this device's own visits of the
+ * last month, and when its history was last cleared. Each device remembers
+ * which visits it took from which device, so it never sends them back, and so
+ * clearing history on one device clears what it gave the others. */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI: "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  DerpCodes: "resource://derp/DerpCodes.sys.mjs",
+  base32Secret: "resource://derp/DerpCodes.sys.mjs",
   PanelMultiView: "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -35,6 +43,11 @@ const DAY = 24 * 60 * 60 * 1000;
 const FORGET_GONE = 150 * DAY;
 const EVERY = 10 * 60 * 1000;
 const TABS = 50;
+export const HISTORY_PREF = "derp.pair.history";
+const HISTORY = 300;
+const HISTORY_DAYS = 30;
+// (How many visits from each device are remembered as theirs.)
+const IMPORTED = 3000;
 const MAX_TEXT = 4096;
 
 const encoder = new TextEncoder();
@@ -45,6 +58,7 @@ const fromB64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 const isText = (value, max = MAX_TEXT) => typeof value == "string" && value.length <= max;
 const isWeb = url => isText(url) && /^https?:\/\/[^\s]+$/i.test(url);
 const loginKey = l => `${l.origin}\n${l.realm || ""}\n${l.username}`;
+const codeKey = c => `${c.origin}\n${c.account || ""}`;
 /** How far you'd read a page ({ f: 0–1, t: the first words where you were }), or null. */
 const readOf = read =>
   read && typeof read.f == "number" && read.f >= 0 && read.f <= 1 && isText(read.t ?? "", 120)
@@ -130,6 +144,9 @@ export const DerpPair = {
       () => this.paired && this.soon(5000)
     );
     Services.obs.addObserver(() => this.paired && this.soon(5000), "passwordmgr-storage-changed");
+    Services.obs.addObserver(() => this.paired && this.soon(5000), "derp-codes-changed");
+    // All your history cleared: your other devices clear what came from here.
+    lazy.PlacesUtils.observers.addListener(["history-cleared"], () => this.historyCleared().catch(console.error));
     Services.obs.addObserver(win => this.watch(win), "browser-delayed-startup-finished");
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       this.watch(win);
@@ -167,6 +184,10 @@ export const DerpPair = {
     try {
       this.state = await IOUtils.readJSON(this.file);
       this.keys = await keysFor(fromB64url(this.state.secret));
+      // (Pairs from before 2.6 had no 2FA codes or history.)
+      this.state.ledger.codes ??= {};
+      this.state.imported ??= {};
+      this.state.cleared ??= 0;
     } catch {
       this.state = null;
       this.keys = null;
@@ -204,7 +225,10 @@ export const DerpPair = {
         secret: b64url(secret),
         relay: Services.prefs.getStringPref(RELAY_PREF, RELAY),
         device: hex(crypto.getRandomValues(new Uint8Array(16))),
-        ledger: { bookmarks: {}, logins: {} },
+        ledger: { bookmarks: {}, logins: {}, codes: {} },
+        // Per device: the visits taken from it ({ url: when }), the newest, and its last clear.
+        imported: {},
+        cleared: 0,
         devices: {},
         etag: "",
         pushed: "",
@@ -312,6 +336,7 @@ export const DerpPair = {
               .map(t => ({ url: t.url, title: isText(t.title, 300) ? t.title : "", read: readOf(t.read) })),
           };
           changes += await this.merge(snapshot, local);
+          changes += await this.mergeHistory(device, snapshot).catch(e => (console.warn("Derp devices: couldn't add history", e), 0));
         }
         state.devices = seen;
       }
@@ -401,6 +426,14 @@ export const DerpPair = {
     return hex(await crypto.subtle.sign("HMAC", this.keys.hash, encoder.encode(password))).slice(0, 32);
   },
 
+  codeHash(code) {
+    return this.passwordHash(JSON.stringify([code.secret, code.issuer || "", code.digits, code.period, code.algorithm]));
+  },
+
+  get sharesHistory() {
+    return Services.prefs.getBoolPref(HISTORY_PREF, true);
+  },
+
   // ── This computer's bookmarks, passwords and tabs ───────────────────────
 
   async readLocal() {
@@ -431,7 +464,131 @@ export const DerpPair = {
         logins.set(loginKey(entry), entry);
       }
     }
-    return { bookmarks, logins, tabs: this.readTabs() };
+    // 2FA codes likewise (their keys are encrypted the same way).
+    let codes = null;
+    if (Services.logins.isLoggedIn) {
+      try {
+        codes = new Map((await lazy.DerpCodes.all()).map(code => [codeKey(code), code]));
+      } catch (e) {
+        console.warn("Derp devices: couldn't read 2FA codes", e);
+      }
+    }
+    return { bookmarks, logins, codes, history: this.sharesHistory ? await this.readHistory(db) : null, tabs: this.readTabs() };
+  },
+
+  /** Your own visits of the last month, newest first (not ones from your other devices). */
+  async readHistory(db) {
+    const rows = await db.execute(
+      `SELECT url, title, last_visit_date FROM moz_places
+       WHERE last_visit_date > :since AND hidden = 0
+       ORDER BY last_visit_date DESC LIMIT :limit`,
+      { since: (Date.now() - HISTORY_DAYS * DAY) * 1000, limit: HISTORY * 4 }
+    );
+    const theirs = new Map();
+    for (const { urls } of Object.values(this.state.imported)) {
+      for (const [url, at] of Object.entries(urls || {})) {
+        theirs.set(url, Math.max(at, theirs.get(url) ?? 0));
+      }
+    }
+    const history = [];
+    for (const row of rows) {
+      const url = row.getResultByName("url");
+      const at = Math.floor(row.getResultByName("last_visit_date") / 1000);
+      // (Visited here since it came from another device: then it's yours too.)
+      if (!isWeb(url) || url.length > 2048 || (theirs.has(url) && theirs.get(url) >= at - 1000)) {
+        continue;
+      }
+      history.push({ url, title: (row.getResultByName("title") || "").slice(0, 300), at });
+      if (history.length >= HISTORY) {
+        break;
+      }
+    }
+    return history;
+  },
+
+  /** You cleared all your history: what came from your other devices went too. */
+  async historyCleared() {
+    if (!this.paired) {
+      return;
+    }
+    await this.running?.catch(() => {});
+    this.state.cleared = Date.now();
+    for (const from of Object.values(this.state.imported)) {
+      from.urls = {};
+    }
+    await this.save();
+    this.soon(2000);
+  },
+
+  /** Takes another device's visits, newer than the last ones taken; and if its
+   * history was cleared since, removes what came from it. Returns how many. */
+  async mergeHistory(device, snapshot) {
+    if (!this.sharesHistory || !Array.isArray(snapshot.history)) {
+      return 0;
+    }
+    const from = (this.state.imported[device] ??= { urls: {}, upTo: 0, cleared: 0 });
+    let changes = 0;
+    const cleared = Number(snapshot.cleared) || 0;
+    if (cleared > from.cleared) {
+      const urls = Object.keys(from.urls).filter(url => from.urls[url] <= cleared);
+      const kept = await this.visitedSince(urls, cleared);
+      const gone = urls.filter(url => !kept.has(url));
+      for (let i = 0; i < gone.length; i += 100) {
+        await lazy.PlacesUtils.history.remove(gone.slice(i, i + 100));
+      }
+      changes += gone.length;
+      for (const url of urls) {
+        delete from.urls[url];
+      }
+      from.cleared = cleared;
+    }
+    const soon = Date.now() + DAY;
+    const pages = [];
+    let upTo = from.upTo;
+    for (const entry of snapshot.history.slice(0, HISTORY)) {
+      const at = Number(entry?.at);
+      if (!isWeb(entry?.url) || entry.url.length > 2048 || !Number.isFinite(at) || at <= from.upTo || at <= cleared || at > soon) {
+        continue;
+      }
+      pages.push({
+        url: entry.url,
+        title: isText(entry.title, 300) ? entry.title : "",
+        visits: [{ date: new Date(at), transition: lazy.PlacesUtils.history.TRANSITIONS.LINK }],
+      });
+      upTo = Math.max(upTo, at);
+    }
+    if (pages.length) {
+      await lazy.PlacesUtils.history.insertMany(pages);
+      for (const page of pages) {
+        from.urls[page.url] = Math.max(from.urls[page.url] ?? 0, page.visits[0].date.getTime());
+      }
+      changes += pages.length;
+      const urls = Object.entries(from.urls);
+      if (urls.length > IMPORTED) {
+        from.urls = Object.fromEntries(urls.sort((a, b) => b[1] - a[1]).slice(0, IMPORTED));
+      }
+    }
+    from.upTo = upTo;
+    return changes;
+  },
+
+  /** Which of [urls] you've visited here after [at]. */
+  async visitedSince(urls, at) {
+    const db = await lazy.PlacesUtils.promiseDBConnection();
+    const kept = new Set();
+    for (let i = 0; i < urls.length; i += 100) {
+      const chunk = urls.slice(i, i + 100);
+      const params = { at: at * 1000 };
+      chunk.forEach((url, n) => (params[`u${n}`] = url));
+      const rows = await db.execute(
+        `SELECT url FROM moz_places WHERE last_visit_date > :at AND url IN (${chunk.map((_, n) => `:u${n}`).join(", ")})`,
+        params
+      );
+      for (const row of rows) {
+        kept.add(row.getResultByName("url"));
+      }
+    }
+    return kept;
   },
 
   readTabs() {
@@ -457,6 +614,7 @@ export const DerpPair = {
   /** Your changes since the last sync go in the ledger, as of now. */
   async noteLocal(local) {
     const now = Date.now();
+    await this.noteCodes(local, now);
     const { bookmarks, logins } = this.state.ledger;
     for (const [url, title] of local.bookmarks) {
       const known = bookmarks[url];
@@ -486,11 +644,31 @@ export const DerpPair = {
     }
   },
 
+  async noteCodes(local, now) {
+    if (!local.codes) {
+      return;
+    }
+    const { codes } = this.state.ledger;
+    for (const [key, code] of local.codes) {
+      const hash = await this.codeHash(code);
+      const known = codes[key];
+      if (!known || known.gone || known.hash !== hash) {
+        const { origin, account, issuer, digits, period, algorithm } = code;
+        codes[key] = { origin, account, issuer, digits, period, algorithm, hash, at: now, gone: false };
+      }
+    }
+    for (const [key, known] of Object.entries(codes)) {
+      if (!known.gone && !local.codes.has(key)) {
+        codes[key] = { origin: known.origin, account: known.account, hash: "", at: now, gone: true };
+      }
+    }
+  },
+
   /** Takes another device's newer changes; returns how many. The ledger
    * only takes a change once it's made here, so one that fails is tried again
    * next time (rather than looking like a change made here). */
   async merge(snapshot, local) {
-    let changes = 0;
+    let changes = await this.mergeCodes(snapshot, local);
     const { bookmarks, logins } = this.state.ledger;
     for (const [url, theirs] of Object.entries(snapshot.bookmarks || {})) {
       const at = Number(theirs?.at);
@@ -575,6 +753,61 @@ export const DerpPair = {
     return changes;
   },
 
+  async mergeCodes(snapshot, local) {
+    if (!local.codes) {
+      return 0;
+    }
+    let changes = 0;
+    const { codes } = this.state.ledger;
+    for (const theirs of Object.values(snapshot.codes || {})) {
+      const at = Number(theirs?.at);
+      const origin = isWeb(theirs?.origin) ? originOf(theirs.origin) : null;
+      const account = theirs?.account ?? "";
+      if (!origin || !isText(account, 300) || !Number.isFinite(at)) {
+        continue;
+      }
+      const key = codeKey({ origin, account });
+      if (codes[key] && codes[key].at >= at) {
+        continue;
+      }
+      try {
+        if (theirs.gone) {
+          if (local.codes.delete(key)) {
+            await lazy.DerpCodes.remove(origin, account);
+            changes++;
+          }
+          codes[key] = { origin, account, hash: "", at, gone: true };
+          continue;
+        }
+        const secret = isText(theirs.secret, 400) ? lazy.base32Secret(theirs.secret) : null;
+        if (!secret) {
+          continue;
+        }
+        const code = {
+          origin,
+          account,
+          issuer: isText(theirs.issuer, 300) ? theirs.issuer : "",
+          digits: [6, 7, 8].includes(theirs.digits) ? theirs.digits : 6,
+          period: theirs.period >= 10 && theirs.period <= 120 ? theirs.period : 30,
+          algorithm: ["SHA1", "SHA256", "SHA512"].includes(theirs.algorithm) ? theirs.algorithm : "SHA1",
+          secret,
+        };
+        const hash = await this.codeHash(code);
+        const mine = local.codes.get(key);
+        if (!mine || (await this.codeHash(mine)) !== hash) {
+          await lazy.DerpCodes.put(code);
+          local.codes.set(key, code);
+          changes++;
+        }
+        const { secret: _, ...known } = code;
+        codes[key] = { ...known, hash, at, gone: false };
+      } catch (e) {
+        console.warn("Derp devices: couldn't apply a 2FA code", e);
+      }
+    }
+    return changes;
+  },
+
   async unbookmark(url) {
     const guids = [];
     await lazy.PlacesUtils.bookmarks.fetch({ url }, bookmark => guids.push(bookmark.guid));
@@ -616,6 +849,18 @@ export const DerpPair = {
         logins[key] = { origin, realm, form, username, password: mine.login.password, at, gone: false };
       }
     }
+    const codes = {};
+    for (const [key, known] of Object.entries(this.state.ledger.codes)) {
+      if (known.gone) {
+        codes[key] = known;
+        continue;
+      }
+      const mine = local.codes?.get(key);
+      if (mine) {
+        const { hash, ...code } = known;
+        codes[key] = { ...code, secret: mine.secret };
+      }
+    }
     return {
       v: 1,
       device: this.state.device,
@@ -624,6 +869,8 @@ export const DerpPair = {
       tabs: local.tabs,
       bookmarks: this.state.ledger.bookmarks,
       logins,
+      codes,
+      ...(local.history ? { history: local.history, cleared: this.state.cleared } : {}),
     };
   },
 

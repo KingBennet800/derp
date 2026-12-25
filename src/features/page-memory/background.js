@@ -9,6 +9,10 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "settings") {
     return browser.derp.settings();
   }
+  // 2FA codes for the page's own site (fill-code.js), when it asks for one.
+  if (message?.type === "codes" && sender.tab && typeof sender.url === "string") {
+    return browser.derp.codesFor(sender.url);
+  }
   if (message?.type === "spot" && sender.tab && !sender.tab.incognito && typeof message.url === "string") {
     browser.derp.spot(message.url, message.spot ?? null);
   }

@@ -318,7 +318,7 @@ logged "Memory Saver: a tab woke up" "The sleeping tab didn't wake up"
 alive "Memory Saver"
 
 # Your devices: a computer shows a pairing code; its link opens in Derp, which
-# asks, pairs, and swaps bookmarks, passwords and tabs with it.
+# asks, pairs, and swaps bookmarks, passwords, 2FA codes, history and tabs with it.
 pairing="$(dirname "$0")/../../tests/pairing.py"
 python3 "$pairing" relay --port 8124 >"$out/relay.log" 2>&1 &
 relay=$!
@@ -331,7 +331,9 @@ now=$(($(date +%s) * 1000))
 cat >"$out/desk.json" <<JSON
 {"tabs": [{"url": "https://example.com/on-the-computer", "title": "Open on the computer"}],
  "bookmarks": {"https://example.org/from-the-computer": {"title": "From the computer", "at": $now, "gone": false}},
- "logins": {"https://desk.example\n\ndeskuser": {"origin": "https://desk.example", "realm": "", "form": "", "username": "deskuser", "password": "deskpass1", "at": $now, "gone": false}}}
+ "logins": {"https://desk.example\n\ndeskuser": {"origin": "https://desk.example", "realm": "", "form": "", "username": "deskuser", "password": "deskpass1", "at": $now, "gone": false}},
+ "codes": {"https://desk.example\nduck": {"origin": "https://desk.example", "account": "duck", "issuer": "Desk", "secret": "JBSWY3DPEHPK3PXP", "digits": 6, "period": 30, "algorithm": "SHA1", "at": $now, "gone": false}},
+ "history": [{"url": "https://example.org/read-on-the-computer", "title": "Read on the computer", "at": $((now - 60000))}], "cleared": 0}
 JSON
 python3 "$pairing" push "$link" --device $desk --name "Derp on a CI box" --snapshot "$out/desk.json" >/dev/null
 adb shell "am start -W -a android.intent.action.VIEW -d '$link' $pkg" >/dev/null
@@ -360,7 +362,12 @@ logins = list(phone["logins"].values())
 assert any(l["origin"] == "http://localhost:8123" and l.get("password") for l in logins), "the phone's password didn't reach the computer"
 assert any(l["username"] == "deskuser" and l["password"] == "deskpass1" for l in logins), "the phone didn't take the computer's password"
 assert phone["tabs"], "the phone sent no tabs"
-print(f"Paired: {phone['name']} sent {len(phone['bookmarks'])} bookmarks, {len(logins)} passwords, {len(phone['tabs'])} tabs")
+codes = list(phone.get("codes", {}).values())
+assert any(c["account"] == "duck" and c.get("secret") == "JBSWY3DPEHPK3PXP" for c in codes), "the phone didn't take the computer's 2FA code"
+history = [h["url"] for h in phone.get("history", [])]
+assert history, "the phone sent no history"
+assert "https://example.org/read-on-the-computer" not in history, "the phone sent the computer's history back"
+print(f"Paired: {phone['name']} sent {len(phone['bookmarks'])} bookmarks, {len(logins)} passwords, {len(codes)} 2FA codes, {len(history)} visits, {len(phone['tabs'])} tabs")
 CHECK
 
 # The tabs view and the menu.

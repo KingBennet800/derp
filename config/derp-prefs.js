@@ -60,6 +60,7 @@ pref("browser.aboutwelcome.experimentsGate.enabled", false); // no first-run spl
 
 // ── Derp features (also in Settings → General → Derp) ────────────────────
 pref("derp.memory.enabled", true); // page memory: what's new since you last looked, and where you left off
+pref("derp.pair.history", true); // Your devices: share the last month's history
 pref("derp.doodle.ai", false); // Doodle: no AI answers (Google's AI Overview, DuckDuckGo's) until you ask
 pref("derp.memorySaver.enabled", true); // unload tabs unused for…
 pref("derp.memorySaver.minutes", 30);

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>2FA codes</title>
+<link rel="stylesheet" href="codes.css">
+</head>
+<body>
+  <main>
+    <h1>2FA codes</h1>
+    <p class="lede">The codes sites ask for after your password, made by Derp: no authenticator app needed. When a site asks for one, Derp offers it under the box. Your devices carries them to Derp on your phone, and back.</p>
+    <form id="add" hidden>
+      <h2>Add a code for <span id="site"></span></h2>
+      <p class="how">On this site’s two-factor setup page, choose to set up an authenticator app, then “can’t scan the code?” or “enter a key”, and paste the key it shows (or its <code>otpauth://</code> link) here. On your phone, Derp can scan the QR code instead.</p>
+      <label>Key <input id="key" required autocomplete="off" spellcheck="false" placeholder="JBSW Y3DP EHPK 3PXP"></label>
+      <label>Account <small>(optional: which one it’s for, if you have several)</small> <input id="account" autocomplete="off" spellcheck="false"></label>
+      <button type="submit">Add code</button>
+      <p class="result" id="result" role="status"></p>
+    </form>
+    <ul id="list"></ul>
+    <p class="empty" id="empty" hidden>No 2FA codes yet. Open a site’s two-factor setup page, then ⋮ → 2FA codes to add its code.</p>
+  </main>
+  <script src="codes.js"></script>
+</body>
+</html>

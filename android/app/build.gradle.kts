@@ -111,6 +111,7 @@ val prepareDerpAssets by tasks.registering(Exec::class) {
     inputs.file(rootDir.resolve("../src/features/DerpDork.sys.mjs"))
     inputs.dir(rootDir.resolve("../brand"))
     inputs.dir(rootDir.resolve("../src/features/doodle-look"))
+    inputs.dir(rootDir.resolve("../src/features/page-memory"))
     outputs.dir(generated)
     commandLine("python3", script.path, file(generated).path)
 }

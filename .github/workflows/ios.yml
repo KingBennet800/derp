@@ -18,6 +18,8 @@ on:
       - src/features/stickers.css
       - src/features/whatsnew.json
       - src/features/doodle-look/**
+      - src/features/page-memory/**
+      - tests/vectors/**
       - site/build.py
       - theme/icons/**
       - brand/**
@@ -36,6 +38,8 @@ on:
       - src/features/stickers.css
       - src/features/whatsnew.json
       - src/features/doodle-look/**
+      - src/features/page-memory/**
+      - tests/vectors/**
       - site/build.py
       - theme/icons/**
       - brand/**

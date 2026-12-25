@@ -3,7 +3,8 @@
 // page's own scripts: it tells Derp whether the page reads well as an article
 // (Reader view) and which icon the site has (Add to home screen), hands Derp
 // the page when you open Reader view, and is the host for page memory
-// (memory.js, which keeps its notes in Derp) and Calm this page (calm.js).
+// (memory.js, which keeps its notes in Derp), Calm this page (calm.js) and
+// 2FA codes (fill-code.js, which asks Derp for this site's codes).
 (() => {
   if (window !== window.top || !/^https?:$/.test(location.protocol)) return;
 
@@ -74,5 +75,6 @@
     set: async (key, value) => port.postMessage({ type: "memory.set", key, value }),
     spot: spot => port.postMessage({ type: "memory.spot", url: location.href, spot }),
   };
+  globalThis.derpCodesHost = { codes: async () => (await ask({ type: "codes.get" })) || [] };
   port.postMessage({ type: "page", url: location.href, readable: readable(), icon: icon() });
 })();

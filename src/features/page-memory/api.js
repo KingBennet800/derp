@@ -4,8 +4,12 @@
  * clear your history, so page memory forgets it too, and ⋮ → Calm this page
  * or Rebuild this page (DerpFeatures.sys.mjs adds them). Runs in Derp's own
  * (parent) process. */
-/* globals ExtensionAPI, ExtensionCommon, Services */
+/* globals ChromeUtils, ExtensionAPI, ExtensionCommon, Services */
 "use strict";
+
+// 2FA codes (DerpCodes.sys.mjs): for the page you're on (fill-code.js), and
+// for the 2FA codes page (codes.html).
+const codes = () => ChromeUtils.importESModule("resource://derp/DerpCodes.sys.mjs").DerpCodes;
 
 this.derp = class extends ExtensionAPI {
   getAPI(context) {
@@ -16,6 +20,19 @@ this.derp = class extends ExtensionAPI {
         },
         spot(url, spot) {
           Services.obs.notifyObservers(null, "derp-page-spot", JSON.stringify({ url, spot: spot ?? null }));
+        },
+        codesFor(url) {
+          return codes().now(url);
+        },
+        codesNow() {
+          return codes().now();
+        },
+        async codesAdd(origin, text, account) {
+          const added = await codes().add(origin, text, account);
+          return { origin: added.origin, account: added.account, issuer: added.issuer };
+        },
+        codesRemove(origin, account) {
+          return codes().remove(origin, account);
         },
         onForget: new ExtensionCommon.EventManager({
           context,

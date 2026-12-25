@@ -275,3 +275,66 @@ final class BlockerTests: XCTestCase {
         wait(for: [compiled], timeout: 240)
     }
 }
+
+/// 2FA codes and backups match the reference (tests/formats.py), through its
+/// vectors: the same codes, the same links understood, and backups each opens
+/// the other's.
+final class FormatsTests: XCTestCase {
+    private lazy var vectors: [String: Any] = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../tests/vectors/formats.json")
+        return (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
+    }()
+
+    func testTotp() {
+        let list = vectors["totp"] as? [[String: Any]] ?? []
+        XCTAssertFalse(list.isEmpty)
+        for v in list {
+            let algorithm = v["algorithm"] as! String
+            let time = (v["time"] as! NSNumber).int64Value
+            XCTAssertEqual(Totp.code(v["secret"] as! String, at: time, digits: v["digits"] as! Int, period: v["period"] as! Int, algorithm: algorithm),
+                           v["code"] as? String, "\(algorithm) at \(time)")
+        }
+    }
+
+    func testOtpauthLinks() {
+        for v in vectors["otpauth"] as? [[String: Any]] ?? [] {
+            let link = v["link"] as! String
+            let parsed = Totp.parseOtpauth(link)
+            guard let want = v["parsed"] as? [String: Any] else {
+                XCTAssertNil(parsed, link)
+                continue
+            }
+            XCTAssertEqual(parsed, Totp.Link(issuer: want["issuer"] as! String, account: want["account"] as! String, secret: want["secret"] as! String,
+                                             digits: want["digits"] as! Int, period: want["period"] as! Int, algorithm: want["algorithm"] as! String), link)
+        }
+    }
+
+    func testKeys() {
+        for v in vectors["keys"] as? [[String: Any]] ?? [] {
+            XCTAssertEqual(Totp.base32Secret(v["text"] as! String), v["secret"] as? String, v["text"] as! String)
+        }
+    }
+
+    func testBackups() throws {
+        let b = vectors["backup"] as! [String: Any]
+        let payload = b["payload"] as! [String: Any]
+        let opened = try BackupFormat.open(b["file"] as! String, passphrase: b["passphrase"] as! String)
+        XCTAssertEqual(opened as NSDictionary, payload as NSDictionary)
+        XCTAssertThrowsError(try BackupFormat.open(b["file"] as! String, passphrase: b["wrong"] as! String)) {
+            XCTAssertTrue(($0 as? BackupFormat.Bad)?.message.contains("passphrase") == true)
+        }
+        XCTAssertThrowsError(try BackupFormat.open("{}", passphrase: "anything"))
+        let again = try BackupFormat.seal(payload, passphrase: b["passphrase"] as! String, iterations: 1000)
+        XCTAssertEqual(try BackupFormat.open(again, passphrase: b["passphrase"] as! String) as NSDictionary, payload as NSDictionary)
+    }
+
+    func testSites() {
+        XCTAssertEqual(Codes.site("https://Example.com:443/login?x=1"), "https://example.com")
+        XCTAssertEqual(Codes.site("http://127.0.0.1:8080/"), "http://127.0.0.1:8080")
+        XCTAssertNil(Codes.site("ftp://example.com/"))
+        XCTAssertTrue(Codes.sameSite("https://example.com", "https://accounts.example.com/2fa"))
+        XCTAssertTrue(Codes.sameSite("https://www.example.com", "https://example.com/"))
+        XCTAssertFalse(Codes.sameSite("https://example.com", "https://example.org/"))
+        XCTAssertFalse(Codes.sameSite("https://example.com", "https://notexample.com/"))
+    }
+}

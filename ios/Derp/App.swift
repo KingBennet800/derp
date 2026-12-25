@@ -10,6 +10,7 @@ final class DerpApp {
     let folder: URL
     let library: Library
     let logins: Logins
+    let codes: Codes
     let dork: Dork
     let pages = Pages()
     let blocker = Blocker()
@@ -18,6 +19,7 @@ final class DerpApp {
     private(set) lazy var contentController = pages.contentController(bridge: bridge, memory: memory)
     private(set) lazy var pairing = Pairing(app: self, directory: folder)
     private(set) lazy var memory = PageMemory(app: self, directory: folder)
+    private(set) lazy var backup = Backup(app: self)
     private var privateStore: WKWebsiteDataStore?
     private let windows = NSHashTable<BrowserViewController>.weakObjects()
 
@@ -28,6 +30,7 @@ final class DerpApp {
         folder = support
         library = Library(directory: support)
         logins = Logins(library: library)
+        codes = Codes(library: library)
         dork = Dork(directory: support)
     }
 

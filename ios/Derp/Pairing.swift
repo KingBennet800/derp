@@ -102,12 +102,18 @@ struct PairKeys {
 }
 
 /// Your devices: Derp here paired with Derp on your computer, sharing
-/// bookmarks, passwords and open tabs, end-to-end encrypted, with no account.
+/// bookmarks, passwords, 2FA codes, history and open tabs, end-to-end
+/// encrypted, with no account.
 /// Desktop Derp shows a QR code; scanning it here pairs. The protocol is
 /// desktop Derp's: keys come from the shared secret, each device keeps one
 /// encrypted snapshot on a relay that can't read them, and the newest change
 /// to anything wins. The ledger keeps a keyed hash of each password, never
 /// the password; the secret itself is kept in the keychain.
+///
+/// History goes as each device's own visits of the last month, and when its
+/// history was last cleared; each device remembers which visits came from
+/// which device, so it never sends them back, and clearing history on one
+/// device clears what it gave the others.
 final class Pairing {
     static let relay = "https://bennettholland.com/derp-relay.php"
     static let link = "https://kingbennet800.github.io/derp/pair/#"
@@ -115,6 +121,35 @@ final class Pairing {
     private static let maxText = 4096
     private static let day: Int64 = 86_400_000
     private static let every: TimeInterval = 10 * 60
+    private static let historyMax = 300
+    private static let historyDays: Int64 = 30
+    /// How many visits from each device are remembered as theirs.
+    private static let importedMax = 3000
+
+    /// Your devices shares the last month's history too (the Your devices page's switch).
+    var sharesHistory: Bool {
+        get { Prefs.bool("pairHistory", true) }
+        set {
+            Prefs.set("pairHistory", newValue)
+            queue.async { self.publish() }
+            changed()
+        }
+    }
+
+    /// You cleared your history here: what came from your other devices went too.
+    func historyCleared() {
+        queue.async {
+            self.load()
+            guard var state = self.state else { return }
+            state["cleared"] = now()
+            var imported = state["imported"] as? [String: [String: Any]] ?? [:]
+            for device in imported.keys { imported[device]?["urls"] = [String: Any]() }
+            state["imported"] = imported
+            self.state = state
+            self.save()
+        }
+        changed()
+    }
 
     private let file: URL
     private let queue = DispatchQueue(label: "derp.pairing")
@@ -234,7 +269,9 @@ final class Pairing {
             self.state = [
                 "relay": relay,
                 "device": PairKeys.hex((0..<16).map { _ in UInt8.random(in: 0...255) }),
-                "ledger": ["bookmarks": [String: Any](), "logins": [String: Any]()],
+                "ledger": ["bookmarks": [String: Any](), "logins": [String: Any](), "codes": [String: Any]()],
+                "imported": [String: Any](),
+                "cleared": 0,
                 "devices": [String: Any](),
             ]
             self.keys = PairKeys(secret: secret)
@@ -272,6 +309,8 @@ final class Pairing {
     private struct Local {
         var bookmarks: [String: String]
         var logins: [String: Logins.Synced]
+        var codes: [String: Codes.Code]
+        var history: [[String: Any]]?
     }
 
     private func sync(tabs: [[String: Any]]) {
@@ -279,7 +318,9 @@ final class Pairing {
         guard var state, let keys else { return }
         var local = Local(
             bookmarks: Dictionary(app.library.allBookmarks().filter { Pairing.isWeb($0.0) }, uniquingKeysWith: { _, b in b }),
-            logins: Dictionary(app.logins.all().filter { Pairing.isWeb($0.origin) }.map { (Pairing.loginKey($0.origin, $0.realm, $0.username), $0) }, uniquingKeysWith: { _, b in b })
+            logins: Dictionary(app.logins.all().filter { Pairing.isWeb($0.origin) }.map { (Pairing.loginKey($0.origin, $0.realm, $0.username), $0) }, uniquingKeysWith: { _, b in b }),
+            codes: Dictionary(app.codes.all().map { ($0.key, $0) }, uniquingKeysWith: { _, b in b }),
+            history: sharesHistory ? ownHistory(state) : nil
         )
         var ledger = state["ledger"] as? [String: Any] ?? [:]
         noteLocal(&ledger, keys, local)
@@ -307,6 +348,7 @@ final class Pairing {
                     ]
                     seen[device] = device_
                     changes += merge(&ledger, keys, snapshot, &local)
+                    changes += mergeHistory(&state, device, snapshot)
                 }
                 state["devices"] = seen
             }
@@ -359,6 +401,88 @@ final class Pairing {
         }
         ledger["bookmarks"] = bookmarks
         ledger["logins"] = logins
+        var codes = ledger["codes"] as? [String: [String: Any]] ?? [:]
+        for (key, code) in local.codes {
+            let hash = codeHash(keys, code)
+            let known = codes[key]
+            if known == nil || known?["gone"] as? Bool == true || known?["hash"] as? String != hash {
+                var e = codeEntry(code)
+                e["hash"] = hash; e["at"] = time; e["gone"] = false
+                codes[key] = e
+            }
+        }
+        for (key, known) in codes where known["gone"] as? Bool != true && local.codes[key] == nil {
+            codes[key] = ["origin": known["origin"] ?? "", "account": known["account"] ?? "", "hash": "", "at": time, "gone": true]
+        }
+        ledger["codes"] = codes
+    }
+
+    private func codeHash(_ keys: PairKeys, _ code: Codes.Code) -> String {
+        let fields: [Any] = [code.secret, code.issuer, code.digits, code.period, code.algorithm]
+        let text = (try? JSONSerialization.data(withJSONObject: fields)).map { String(decoding: $0, as: UTF8.self) } ?? code.secret
+        return keys.hash(text)
+    }
+
+    private func codeEntry(_ code: Codes.Code) -> [String: Any] {
+        ["origin": code.origin, "account": code.account, "issuer": code.issuer, "digits": code.digits, "period": code.period, "algorithm": code.algorithm]
+    }
+
+    /// Your own visits of the last month, newest first (not ones from your other devices).
+    private func ownHistory(_ state: [String: Any]) -> [[String: Any]] {
+        var theirs: [String: Int64] = [:]
+        for (_, from) in state["imported"] as? [String: [String: Any]] ?? [:] {
+            for (url, when) in from["urls"] as? [String: Any] ?? [:] { theirs[url] = max(at(when), theirs[url] ?? 0) }
+        }
+        var list: [[String: Any]] = []
+        for visit in app.library.recentVisits(since: now() - Pairing.historyDays * Pairing.day, limit: Pairing.historyMax * 4) {
+            // (Visited here since it came from another device: then it's yours too.)
+            guard Pairing.isWeb(visit.url), visit.url.count <= 2048, (theirs[visit.url] ?? Int64.min) < visit.at - 1000 else { continue }
+            list.append(["url": visit.url, "title": String(visit.title.prefix(300)), "at": visit.at])
+            if list.count >= Pairing.historyMax { break }
+        }
+        return list
+    }
+
+    /// Takes another device's visits, newer than the last ones taken; and if its
+    /// history was cleared since, removes what came from it. Returns how many.
+    private func mergeHistory(_ state: inout [String: Any], _ device: String, _ snapshot: [String: Any]) -> Int {
+        guard sharesHistory, let history = snapshot["history"] as? [[String: Any]] else { return 0 }
+        var imported = state["imported"] as? [String: [String: Any]] ?? [:]
+        var from = imported[device] ?? ["urls": [String: Any](), "upTo": 0, "cleared": 0]
+        var urls = (from["urls"] as? [String: Any] ?? [:]).mapValues { at($0) }
+        var changes = 0
+        let cleared = max(at(snapshot["cleared"]), 0)
+        if cleared > max(at(from["cleared"]), 0) {
+            let old = urls.filter { $0.value <= cleared }.map { $0.key }
+            let kept = app.library.visitedSince(old, at: cleared)
+            let gone = old.filter { !kept.contains($0) }
+            app.library.forgetAll(gone)
+            changes += gone.count
+            old.forEach { urls.removeValue(forKey: $0) }
+            from["cleared"] = cleared
+        }
+        let upTo = max(at(from["upTo"]), 0)
+        let soon = now() + Pairing.day
+        var visits: [Library.Visit] = []
+        for entry in history.prefix(Pairing.historyMax) {
+            guard let url = entry["url"] as? String, Pairing.isWeb(url), url.count <= 2048 else { continue }
+            let when = at(entry["at"])
+            guard when > upTo, when > cleared, when <= soon else { continue }
+            visits.append(Library.Visit(url: url, title: String((entry["title"] as? String ?? "").prefix(300)), at: when))
+        }
+        if !visits.isEmpty {
+            app.library.addVisits(visits)
+            for visit in visits { urls[visit.url] = max(urls[visit.url] ?? 0, visit.at) }
+            from["upTo"] = max(upTo, visits.map(\.at).max() ?? 0)
+            changes += visits.count
+            if urls.count > Pairing.importedMax {
+                urls = Dictionary(uniqueKeysWithValues: urls.sorted { $0.value > $1.value }.prefix(Pairing.importedMax).map { ($0.key, $0.value) })
+            }
+        }
+        from["urls"] = urls
+        imported[device] = from
+        state["imported"] = imported
+        return changes
     }
 
     private func at(_ value: Any?) -> Int64 { (value as? NSNumber)?.int64Value ?? -1 }
@@ -418,6 +542,40 @@ final class Pairing {
         }
         ledger["bookmarks"] = bookmarks
         ledger["logins"] = logins
+        var codes = ledger["codes"] as? [String: [String: Any]] ?? [:]
+        for (_, value) in snapshot["codes"] as? [String: Any] ?? [:] {
+            guard let e = value as? [String: Any], let origin = Codes.site(e["origin"] as? String ?? "") else { continue }
+            let when = at(e["at"])
+            let account = e["account"] as? String ?? ""
+            guard when >= 0, account.count <= 300 else { continue }
+            let key = "\(origin)\n\(account)"
+            guard at(codes[key]?["at"]) < when else { continue }
+            if e["gone"] as? Bool == true {
+                if local.codes.removeValue(forKey: key) != nil {
+                    app.codes.remove(origin: origin, account: account)
+                    changes += 1
+                }
+                codes[key] = ["origin": origin, "account": account, "hash": "", "at": when, "gone": true]
+                continue
+            }
+            guard let secret = Totp.base32Secret(String((e["secret"] as? String ?? "").prefix(400))) else { continue }
+            let digits = (e["digits"] as? NSNumber)?.intValue ?? 6
+            let period = (e["period"] as? NSNumber)?.intValue ?? 30
+            let algorithm = e["algorithm"] as? String ?? "SHA1"
+            let code = Codes.Code(origin: origin, account: account, issuer: String((e["issuer"] as? String ?? "").prefix(300)), secret: secret,
+                                  digits: (6...8).contains(digits) ? digits : 6, period: (10...120).contains(period) ? period : 30,
+                                  algorithm: Totp.algorithms.contains(algorithm) ? algorithm : "SHA1")
+            let hash = codeHash(keys, code)
+            if local.codes[key].map({ codeHash(keys, $0) }) != hash {
+                guard (try? app.codes.put(code)) != nil else { continue }
+                local.codes[key] = code
+                changes += 1
+            }
+            var out = codeEntry(code)
+            out["hash"] = hash; out["at"] = when; out["gone"] = false
+            codes[key] = out
+        }
+        ledger["codes"] = codes
         return changes
     }
 
@@ -425,7 +583,7 @@ final class Pairing {
     /// longer than the relay keeps a quiet device's slot (120 days), so an old snapshot can't bring back what you deleted.
     private func forgetOld(_ ledger: inout [String: Any]) {
         let old = now() - 150 * Pairing.day
-        for list in ["bookmarks", "logins"] {
+        for list in ["bookmarks", "logins", "codes"] {
             var entries = ledger[list] as? [String: [String: Any]] ?? [:]
             entries = entries.filter { !($0.value["gone"] as? Bool == true && at($0.value["at"]) < old) }
             ledger[list] = entries
@@ -457,6 +615,16 @@ final class Pairing {
             }
             logins[key] = out
         }
+        var codes: [String: Any] = [:]
+        for (key, e) in ledger["codes"] as? [String: [String: Any]] ?? [:] {
+            if e["gone"] as? Bool == true {
+                codes[key] = e
+            } else if let mine = local.codes[key] {
+                var out = codeEntry(mine)
+                out["secret"] = mine.secret; out["at"] = at(e["at"]); out["gone"] = false
+                codes[key] = out
+            }
+        }
         let device = state["device"] as? String ?? ""
         var snapshot: [String: Any] = [
             "v": 1,
@@ -466,7 +634,12 @@ final class Pairing {
             "tabs": tabs,
             "bookmarks": ledger["bookmarks"] ?? [String: Any](),
             "logins": logins,
+            "codes": codes,
         ]
+        if let history = local.history {
+            snapshot["history"] = history
+            snapshot["cleared"] = max(at(state["cleared"]), 0)
+        }
         let body = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])
         let fingerprint = PairKeys.hex(SHA256.hash(data: body))
         let time = now()
@@ -536,9 +709,9 @@ final class Pairing {
 
     /// What the Your devices page shows.
     private func publish() {
-        guard let state else { return show(["paired": false]) }
+        guard let state else { return show(["paired": false, "history": sharesHistory]) }
         let devices = (state["devices"] as? [String: Any] ?? [:]).values.map { $0 }
-        show(["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? ""])
+        show(["paired": true, "devices": devices, "syncedAt": state["syncedAt"] ?? 0, "problem": state["problem"] ?? "", "history": sharesHistory])
     }
 
     /// The summary's read on the main thread (the menu, the page), so it's set there.

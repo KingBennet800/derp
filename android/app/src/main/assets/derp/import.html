@@ -34,6 +34,16 @@
     <p class="lib-result" id="passwords-result" role="status"></p>
     <p class="lib-note">The exported file isn’t encrypted, so delete it once it’s imported. In Derp, your passwords are encrypted and stay on this device.</p>
   </section>
+  <section class="lib-card" id="backup">
+    <h2>Back up and restore</h2>
+    <p class="lib-card-text">One file with your bookmarks, passwords, 2FA codes and settings, locked with a passphrase you choose. Derp on any phone or computer can restore it; restoring adds and updates, and never removes anything.</p>
+    <div class="lib-actions">
+      <button class="lib-btn primary" type="button" id="backup-save">Save a backup</button>
+      <button class="lib-btn" type="button" id="backup-restore">Restore a backup</button>
+    </div>
+    <p class="lib-result" id="backup-result" role="status"></p>
+    <p class="lib-note">Keep the file somewhere safe, and the passphrase somewhere else: without it, nobody can open the file, Derp included.</p>
+  </section>
   <script src="pages.js"></script>
   <script src="import.js"></script>
 </body>

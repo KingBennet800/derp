@@ -35,6 +35,7 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.text.TextUtils
 import android.view.Gravity
@@ -1139,6 +1140,7 @@ class MainActivity : Activity() {
         item("Bookmarks") { browser.openPage("bookmarks.html") }
         item("History") { browser.openPage("history.html") }
         item("Passwords") { browser.openPage("passwords.html") }
+        item("2FA codes") { browser.openPage("passwords.html" + codesFor(tab) + "#codes") }
         item("Import data") { browser.openPage("import.html") }
         item("Your devices", if (app.pairing.paired) "Paired" else null) { browser.openPage("devices.html") }
         divider()
@@ -1353,7 +1355,6 @@ class MainActivity : Activity() {
         page.postMessage(JSONObject().put("type", "swarm"))
     }
 
-    /** Page memory: what's new since you last looked, and picking up where you left off. */
     /** Google's AI Overview and DuckDuckGo's AI answers in Doodle's results: hidden until you ask. */
     private fun doodleAi() {
         val on = !browser.doodleAi
@@ -1365,6 +1366,7 @@ class MainActivity : Activity() {
         ).show()
     }
 
+    /** Page memory: what's new since you last looked, and picking up where you left off. */
     private fun pageMemory() {
         val on = !app.memory.enabled
         app.memory.enabled = on
@@ -1450,6 +1452,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Clear") { _, _ ->
                 app.runtime.storageController.clearData(StorageController.ClearFlags.ALL)
                 app.library.clearHistory()
+                app.pairing.historyCleared()
                 app.memory.clear()
                 Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show()
             }
@@ -1851,6 +1854,27 @@ class MainActivity : Activity() {
     fun pairFromComputer() = toast("To pair, scan the code your computer shows: ⋮ → Your devices → Scan the code")
 
     private var scanDone: (() -> Unit)? = null
+    /** A 2FA code's QR code being scanned (rather than a pairing code): what to do with it. */
+    private var codeScanned: ((String?) -> Unit)? = null
+
+    /** ⋮ → 2FA codes: on a web page, the page offers to add one for its site. */
+    private fun codesFor(tab: Tab): String {
+        if (!browser.isWebPage(tab)) return ""
+        val site = Codes.siteOf(tab.url) ?: return ""
+        return "?site=" + Uri.encode(site)
+    }
+
+    /** 2FA codes → Scan the QR code: the camera reads the code a site shows to set up an authenticator. */
+    fun scanCode(done: (String?) -> Unit) {
+        codeScanned?.invoke(null)
+        codeScanned = done
+        IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setPrompt("Point at the QR code the site shows for an authenticator app")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .initiateScan()
+    }
 
     /** Your devices → Scan the code: the camera reads your computer's pairing
      * code (ZXing's scanner), and Derp asks before it pairs. */
@@ -1936,6 +1960,11 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == IntentIntegrator.REQUEST_CODE) {
             val code = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
+            codeScanned?.let { done ->
+                codeScanned = null
+                done(code)
+                return
+            }
             when {
                 code == null -> Unit // (you went back)
                 code.startsWith(Pairing.LINK) -> confirmPair(code)
@@ -1953,6 +1982,10 @@ class MainActivity : Activity() {
             REQUEST_IMPORT -> {
                 importDone?.invoke(resultCode, data)
                 importDone = null
+            }
+            REQUEST_BACKUP -> {
+                backupDone?.invoke(resultCode, data)
+                backupDone = null
             }
             REQUEST_UNLOCK -> {
                 val ok = resultCode == RESULT_OK
@@ -2027,12 +2060,156 @@ class MainActivity : Activity() {
         startActivityForResult(confirm, REQUEST_UNLOCK)
     }
 
-    /** Copies a password, marked sensitive so Android doesn't show it in previews. */
-    fun copySecret(text: String) {
-        val clip = ClipData.newPlainText("Password", text)
+    /** Copies a password (or a 2FA code), marked sensitive so Android doesn't show it in previews. */
+    fun copySecret(text: String, what: String = "Password") {
+        val clip = ClipData.newPlainText(what, text)
         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Password copied", Toast.LENGTH_SHORT).show()
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "$what copied", Toast.LENGTH_SHORT).show()
+    }
+
+    // ── Back up and restore ────────────────────────────────────────────────
+
+    private var backupDone: ((Int, Intent?) -> Unit)? = null
+
+    /** Asks for a backup's passphrase ([twice] when choosing one); null if you cancel. */
+    private fun askPassphrase(message: String, twice: Boolean, done: (String?) -> Unit) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        fun field(hint: String) = EditText(this).apply {
+            this.hint = hint
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            box.addView(this)
+        }
+        val first = field("Passphrase")
+        val second = if (twice) field("The same again") else null
+        var answered = false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Derp backup")
+            .setMessage(message)
+            .setView(box)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { if (!answered) done(null) }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = first.text.toString()
+                when {
+                    twice && text.length < BackupFormat.MIN_PASSPHRASE ->
+                        first.error = "At least ${BackupFormat.MIN_PASSPHRASE} characters (a few words is best)"
+                    second != null && second.text.toString() != text -> second.error = "These don't match"
+                    text.isEmpty() -> first.error = "Type the passphrase"
+                    else -> {
+                        answered = true
+                        dialog.dismiss()
+                        done(text)
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun backupSettings(): JSONObject = JSONObject()
+        .put("doodle", browser.doodle.name.lowercase())
+        .put("doodleAI", browser.doodleAi)
+        .put("look", Look.of(this).name.lowercase())
+
+    private fun restoreSettings(settings: JSONObject?) {
+        settings ?: return
+        DoodleResults.values().firstOrNull { it.name.lowercase() == settings.optString("doodle") }?.let { browser.doodle = it }
+        if (settings.opt("doodleAI") is Boolean) browser.doodleAi = settings.getBoolean("doodleAI")
+        Look.values().firstOrNull { it.name.lowercase() == settings.optString("look") }?.let {
+            Look.set(this, it)
+            render()
+        }
+    }
+
+    /** Import data → Save a backup: a passphrase, then where to save the file. */
+    fun saveBackup(done: (JSONObject) -> Unit) {
+        askPassphrase("Choose a passphrase for this backup. You’ll need it to restore it: Derp can’t get it back for you.", twice = true) { passphrase ->
+            passphrase ?: return@askPassphrase done(JSONObject().put("ok", true).put("cancelled", true))
+            val settings = backupSettings()
+            backupDone = { code, data ->
+                val uri = data?.data
+                if (code != RESULT_OK || uri == null) {
+                    done(JSONObject().put("ok", true).put("cancelled", true))
+                } else {
+                    Thread {
+                        val reply = runCatching {
+                            val payload = app.backup.gather(settings)
+                            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(BackupFormat.seal(payload, passphrase).toByteArray(Charsets.UTF_8)) }
+                            JSONObject().put("ok", true)
+                                .put("bookmarks", payload.getJSONArray("bookmarks").length())
+                                .put("logins", payload.getJSONArray("logins").length())
+                                .put("codes", payload.getJSONArray("codes").length())
+                        }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: it.toString()) }
+                        runOnUiThread { done(reply) }
+                    }.start()
+                }
+            }
+            val name = "Derp backup ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.derpbackup"
+            val create = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name)
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(create, REQUEST_BACKUP)
+            } catch (e: ActivityNotFoundException) {
+                backupDone = null
+                done(JSONObject().put("ok", false).put("error", "No app here can save files"))
+            }
+        }
+    }
+
+    /** Import data → Restore a backup: the file, then its passphrase. */
+    fun restoreBackup(done: (JSONObject) -> Unit) {
+        backupDone = { code, data ->
+            val uri = data?.data
+            if (code != RESULT_OK || uri == null) {
+                done(JSONObject().put("ok", true).put("cancelled", true))
+            } else {
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)!!.use { it.readBytes() }.also { check(it.size < 100 * 1024 * 1024) }.toString(Charsets.UTF_8)
+                }.getOrNull()
+                if (text == null) done(JSONObject().put("ok", false).put("error", "That file couldn’t be read")) else restoreFrom(text, "The passphrase for this backup:", done)
+            }
+        }
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQUEST_BACKUP)
+        } catch (e: ActivityNotFoundException) {
+            backupDone = null
+            done(JSONObject().put("ok", false).put("error", "No app here can pick files"))
+        }
+    }
+
+    private fun restoreFrom(text: String, ask: String, done: (JSONObject) -> Unit) {
+        askPassphrase(ask, twice = false) { passphrase ->
+            passphrase ?: return@askPassphrase done(JSONObject().put("ok", true).put("cancelled", true))
+            Thread {
+                val result = runCatching {
+                    val payload = BackupFormat.open(text, passphrase)
+                    payload to app.backup.restore(payload)
+                }
+                runOnUiThread {
+                    result.onSuccess { (payload, restored) ->
+                        restoreSettings(payload.optJSONObject("settings"))
+                        done(JSONObject().put("ok", true).put("restored", true)
+                            .put("bookmarks", restored.bookmarks).put("logins", restored.logins).put("codes", restored.codes))
+                    }.onFailure { e ->
+                        when {
+                            e is BackupFormat.Error && "passphrase" in (e.message ?: "") -> restoreFrom(text, "${e.message} Try again:", done)
+                            else -> done(JSONObject().put("ok", false).put("error", e.message ?: e.toString()))
+                        }
+                    }
+                }
+            }.start()
+        }
     }
 
     fun share(text: String, title: String? = null) {
@@ -2051,6 +2228,7 @@ class MainActivity : Activity() {
         private const val REQUEST_FILES = 2
         private const val REQUEST_IMPORT = 3
         private const val REQUEST_UNLOCK = 4
+        private const val REQUEST_BACKUP = 5
         /** Memory Saver looks over your tabs this often. */
         private const val SWEEP = 5 * 60 * 1000L
         /** Away this long, your dork pet has napped. */
